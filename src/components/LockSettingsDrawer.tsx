@@ -39,7 +39,7 @@ export function LockSettingsDrawer({ status, busy, error, open, onOpenChange, on
   limits: LimitInfo[];
   onSelectLimit: (limit: LimitInfo) => void;
   /** Android: the lock keeps the phone's Settings closed, so a parent opens them from here. */
-  onOpenSettings?: () => void;
+  onOpenSettings?: (() => void) | undefined;
 }) {
   const [approvedUntil, setApprovedUntil] = useState<number | null>(null);
   const [now, setNow] = useState(Date.now());

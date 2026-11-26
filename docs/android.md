@@ -94,6 +94,7 @@ Om knappen för GameRun skärmtidslås är grå eller säger **Begränsad instä
 | Felet | Så åtgärdar du det |
 |---|---|
 | "The Capacitor CLI requires NodeJS >=22" | Installera Node 22 (Del 1) och öppna en ny terminal. |
+| `npm install`: "Cannot read properties of null (reading 'edgesOut')" | Ett fel i npm. Filen `.npmrc` i repot undviker det, så kör `git pull` och sedan `npm install` igen. |
 | `npx cap add android` säger att android redan finns | Hoppa över det steget och kör `npm run android`. |
 | Gradle: "minSdkVersion 24 cannot be smaller than 26" | Kör `npm run android` igen. Skriptet höjer versionen till 26. |
 | Hem visar fortfarande "Slå på skärmtidslåset" | Kontrollera att GameRun skärmtidslås är **På** under Tillgänglighet. Stäng av och slå på igen om telefonen har startats om. |
