@@ -27,7 +27,7 @@ const genitive = (name: string) => (/[sxz]$/i.test(name) ? name : `${name}s`);
 
 /**
  * Appgränser for one child (?childId=): a name and minutes per day. The apps for each limit are
- * chosen on the child's iPhone with a parent code, because Apple's app choices never leave the phone.
+ * chosen on the child's phone with a parent code, because app choices never leave the phone.
  */
 export default function AppLimits() {
   const navigate = useNavigate();
@@ -63,7 +63,7 @@ export default function AppLimits() {
   }, [childId, fetchLimits]);
 
   const back = () => navigate(childId ? `/parent?barn=${childId}` : "/parent");
-  const phone = childName ? `${genitive(childName)} iPhone` : "barnets iPhone";
+  const phone = childName ? `${genitive(childName)} telefon` : "barnets telefon";
 
   const open = (limit: AppLimit | "new") => {
     setEditing(limit);
@@ -157,7 +157,7 @@ export default function AppLimits() {
       </Button>
 
       <ul className="space-y-1.5 rounded-2xl border border-border bg-card p-4 text-sm text-muted-foreground">
-        <li>• Apparna för varje gräns väljs på {phone} under Hem → Ändra appar och lås, med en kod från dig. Apple låter inga appval lämna telefonen.</li>
+        <li>• Apparna för varje gräns väljs på {phone} under Hem → Ändra appar och lås, med en kod från dig. Appvalen sparas bara på telefonen.</li>
         <li>• När tiden är slut spärras apparna resten av dagen. De öppnas igen vid midnatt.</li>
         <li>• Ändrar du en gräns eller apparna börjar dagens användning räknas från noll.</li>
       </ul>

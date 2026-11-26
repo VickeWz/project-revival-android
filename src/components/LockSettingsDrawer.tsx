@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { ChevronRight, KeyRound, Loader2, LockKeyhole, ShieldCheck, Smartphone, Timer } from "lucide-react";
+import { ChevronRight, KeyRound, Loader2, LockKeyhole, Settings, ShieldCheck, Smartphone, Timer } from "lucide-react";
 import type { LimitInfo } from "@/hooks/useDeviceRules";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,9 +24,9 @@ const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds
 /**
  * "Appar och lås" on Hem: the lock mode and the two app choices. Every change needs a one-time
  * code from a linked parent; after a valid code the sheet stays open for changes for 10 minutes
- * or until it closes. Apple's app picker opens on top of the sheet.
+ * or until it closes. The phone's app picker opens on top of the sheet.
  */
-export function LockSettingsDrawer({ status, busy, error, open, onOpenChange, onSetMode, onSelectAllowed, onSelectBlocked, limits, onSelectLimit }: {
+export function LockSettingsDrawer({ status, busy, error, open, onOpenChange, onSetMode, onSelectAllowed, onSelectBlocked, limits, onSelectLimit, onOpenSettings }: {
   status: ScreenTimeStatus;
   busy: boolean;
   error: string;
@@ -35,9 +35,11 @@ export function LockSettingsDrawer({ status, busy, error, open, onOpenChange, on
   onSetMode: (mode: LockMode) => void;
   onSelectAllowed: () => void;
   onSelectBlocked: () => void;
-  /** The parents' app limits; the apps for each are chosen here on the iPhone. */
+  /** The parents' app limits; the apps for each are chosen here on the phone. */
   limits: LimitInfo[];
   onSelectLimit: (limit: LimitInfo) => void;
+  /** Android: the lock keeps the phone's Settings closed, so a parent opens them from here. */
+  onOpenSettings?: () => void;
 }) {
   const [approvedUntil, setApprovedUntil] = useState<number | null>(null);
   const [now, setNow] = useState(Date.now());
@@ -111,7 +113,11 @@ export function LockSettingsDrawer({ status, busy, error, open, onOpenChange, on
                   <Choice
                     icon={<ShieldCheck className="h-5 w-5 text-reward" />}
                     title="Alltid tillåtna appar"
-                    text={mode === "all" ? "Fungerar även när telefonen är låst. GameRun måste vara med." : "Används i läget Hela telefonen."}
+                    text={mode !== "all"
+                      ? "Används i läget Hela telefonen."
+                      : status.platform === "android"
+                        ? "Fungerar även när telefonen är låst. GameRun fungerar alltid."
+                        : "Fungerar även när telefonen är låst. GameRun måste vara med."}
                     value={valda(status.allowedCount ?? 0)}
                     disabled={busy}
                     onClick={onSelectAllowed}
@@ -127,6 +133,18 @@ export function LockSettingsDrawer({ status, busy, error, open, onOpenChange, on
                     onClick={onSelectBlocked}
                   />
                 </li>
+                {onOpenSettings && (
+                  <li>
+                    <Choice
+                      icon={<Settings className="h-5 w-5 text-muted-foreground" />}
+                      title="Telefonens inställningar"
+                      text="Låsta så att låset inte kan stängas av. Öppna dem här, till exempel för wifi eller Bluetooth."
+                      value="Öppna"
+                      disabled={busy}
+                      onClick={onOpenSettings}
+                    />
+                  </li>
+                )}
               </ul>
 
               {limits.length > 0 && (

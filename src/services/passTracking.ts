@@ -9,6 +9,8 @@ interface MotionPlugin {
   addListener(event: 'motionError', callback: (data: { sessionId: string }) => void): Promise<PluginListenerHandle>;
 }
 const motion = registerPlugin<MotionPlugin>('GameRunMotion');
+// Core Motion on iPhone, the step counter on Android.
+const hasMotion = () => ['ios', 'android'].includes(Capacitor.getPlatform()) && Capacitor.isPluginAvailable('GameRunMotion');
 
 // Both sources report cumulative totals over the SAME pass; never sum them.
 export function watchPassData(
@@ -38,7 +40,7 @@ export function watchPassData(
     if (stopped) await handle.remove();
     else listeners.push(handle);
   };
-  if (Capacitor.getPlatform() === 'ios' && Capacitor.isPluginAvailable('GameRunMotion')) {
+  if (hasMotion()) {
     void (async () => {
       try {
         await attach(await motion.addListener('motionUpdate', (data) => {
@@ -72,7 +74,7 @@ export function watchPassData(
     stopped = true;
     stopHealth();
     for (const listener of listeners) void listener.remove().catch(() => {});
-    if (Capacitor.getPlatform() === 'ios' && Capacitor.isPluginAvailable('GameRunMotion')) {
+    if (hasMotion()) {
       void motion.stop({ sessionId: session.id }).catch(() => {});
     }
   };

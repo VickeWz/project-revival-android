@@ -8,13 +8,14 @@ import { useAuth } from '@/hooks/useAuth';
 import { useDeviceRules } from '@/hooks/useDeviceRules';
 import { supabase } from '@/integrations/supabase/client';
 import { formatClock, minutesUntil } from '@/lib/device-rules';
+import { isAndroid } from '@/lib/platform';
 import { lockModeOf, remainingSeconds } from '@/lib/screen-time';
 import { activateTime, currentSession, screenTimeAvailable, screenTimePlugin, type ScreenTimeStatus } from '@/services/screenTime';
 
 const MAX_ACTIVATION = 180;
 
 /**
- * The balance card on Hem: how much time you have, unlocking it on iPhone,
+ * The balance card on Hem: how much time you have, unlocking it on the phone (iPhone or Android),
  * and asking a parent for more. Balance logic and native calls are unchanged.
  */
 export function ScreenTimeControl() {
@@ -26,6 +27,7 @@ export function ScreenTimeControl() {
   const [error, setError] = useState('');
   const [now, setNow] = useState(Date.now());
   const available = screenTimeAvailable();
+  const android = isAndroid();
   const pending = useRef<{ id: string; minutes: number } | null>(null);
   const active = status ? remainingSeconds(status.expiresAt, now) : 0;
   // An unlock window may not reach into the next downtime (the server refuses it too).
@@ -105,13 +107,18 @@ export function ScreenTimeControl() {
       {error && <p role="alert" className="text-sm text-destructive">{available ? error : 'Kunde inte läsa saldot.'}</p>}
 
       {!available ? (
-        <p className="text-sm text-muted-foreground">Upplåsning av appar fungerar bara i iPhone-appen.</p>
+        <p className="text-sm text-muted-foreground">Upplåsning av appar fungerar bara i GameRun-appen på telefonen.</p>
       ) : !status?.authorized ? (
         <div className="space-y-2">
           <Button variant="outline" className="h-12 w-full" disabled={busy} onClick={() => void perform(async () => setStatus(await screenTimePlugin.authorize()))}>
-            <ShieldCheck className="h-4 w-4" />Godkänn med förälder
+            <ShieldCheck className="h-4 w-4" />
+            {android ? (status?.accessibilityEnabled ? 'Slå på användningsåtkomst' : 'Slå på skärmtidslåset') : 'Godkänn med förälder'}
           </Button>
-          <p className="text-xs text-muted-foreground">Första gången behöver en förälder godkänna Skärmtid på den här telefonen.</p>
+          <p className="text-xs text-muted-foreground">
+            {android
+              ? `Steg ${status?.accessibilityEnabled ? 2 : 1} av 2. Gör det tillsammans med en förälder: GameRun öppnar rätt ställe i Inställningar.`
+              : 'Första gången behöver en förälder godkänna Skärmtid på den här telefonen.'}
+          </p>
         </div>
       ) : mode === 'all' && status.needsAllowedApps ? (
         <div className="space-y-2">
@@ -166,7 +173,7 @@ export function ScreenTimeControl() {
           <p className="text-center text-xs text-muted-foreground">
             {mode === 'all'
               ? `Telefonen är låst utanför tiden, utom ${allowed} alltid ${allowed === 1 ? 'tillåten' : 'tillåtna'}.`
-              : `${status.selectionCount} valda appar och kategorier är spärrade utanför tiden.`}
+              : `${status.selectionCount} valda appar${android ? '' : ' och kategorier'} är spärrade utanför tiden.`}
             {untilDowntime <= MAX_ACTIVATION && ` Skärmfri tid börjar ${formatClock(nextDowntime)}.`}
           </p>
         </div>
@@ -188,6 +195,7 @@ export function ScreenTimeControl() {
             onSelectBlocked={pickBlocked}
             limits={limits}
             onSelectLimit={(limit) => void perform(async () => setStatus(await screenTimePlugin.selectLimitApps({ limitId: limit.id, name: limit.name })))}
+            onOpenSettings={android ? () => void perform(async () => setStatus(await screenTimePlugin.openSettings())) : undefined}
           />
         )}
       </div>

@@ -57,7 +57,7 @@ export async function activateEarnedTime(
   }
   const session = screenTimeSession.parse(await redeem(id, status.deviceId, minutes));
   if (session.id !== id || session.device_id !== status.deviceId || session.minutes !== minutes) {
-    throw new Error('Aktiveringen matchar inte den här iPhonen.');
+    throw new Error('Aktiveringen matchar inte den här telefonen.');
   }
   if (Date.parse(session.expires_at) <= Date.now()) throw new Error('Tidsfönstret har löpt ut.');
   await bridge.activate({ sessionId: session.id, expiresAt: Date.parse(session.expires_at) });

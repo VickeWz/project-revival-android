@@ -219,7 +219,7 @@ export default function AlwaysAllowed() {
           transition={{ delay: 0.3 }}
           className="bg-muted/30 rounded-2xl p-4 mt-6"
         >
-          <p className="text-sm text-muted-foreground">Dina val sparas på kontot. Blockering av andra appar på iPhone är inte ansluten ännu.</p>
+          <p className="text-sm text-muted-foreground">Dina val sparas på kontot. Blockering av andra appar på telefonen är inte ansluten ännu.</p>
         </motion.div>
       </main>
 

@@ -8,6 +8,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useActivityGoal } from "@/hooks/useActivityGoal";
 import { useNavigate } from "@/lib/router-compat";
 import { healthKitService } from "@/services/healthKit";
+import { healthAccessHint, healthAppName } from "@/lib/platform";
 
 /**
  * Health permission stays on the phone; the step goal is shared through the child's profile.
@@ -34,19 +35,19 @@ export default function Settings() {
     if (!enabled) {
       setHealthKitEnabled(false);
       localStorage.setItem("healthkit_enabled", "false");
-      toast.success("Hälsa är avstängt");
+      toast.success(`${healthAppName()} är avstängt`);
       return;
     }
     try {
       if (await healthKitService.requestAuthorization()) {
         setHealthKitEnabled(true);
         localStorage.setItem("healthkit_enabled", "true");
-        toast.success("Åtkomst till Hälsa begärd!", { description: "Dina steg kan nu hämtas." });
+        toast.success(`Åtkomst till ${healthAppName()} begärd!`, { description: "Dina steg kan nu hämtas." });
       } else {
-        toast.error("Ingen åtkomst till Hälsa", { description: "Tillåt Hälsa i iPhones inställningar." });
+        toast.error(`Ingen åtkomst till ${healthAppName()}`, { description: healthAccessHint() });
       }
     } catch {
-      toast.error("Kunde inte ansluta till Hälsa", { description: "Försök igen eller kontrollera iPhones inställningar." });
+      toast.error(`Kunde inte ansluta till ${healthAppName()}`, { description: "Försök igen eller kontrollera telefonens inställningar." });
     }
   };
 
@@ -60,11 +61,11 @@ export default function Settings() {
         <Group title="Hälsa och aktivitet">
           <Row
             icon={<Heart className="h-5 w-5" />}
-            title="Hälsa"
-            description={isHealthKitAvailable ? "Hämta steg och distans" : "Endast tillgängligt på iPhone"}
+            title={healthAppName()}
+            description={isHealthKitAvailable ? "Hämta steg och distans" : "Endast i GameRun-appen på telefonen"}
             action={
               <Switch
-                aria-label="Hälsa"
+                aria-label={healthAppName()}
                 checked={healthKitEnabled}
                 onCheckedChange={(enabled) => void handleHealthKitToggle(enabled)}
                 disabled={!isHealthKitAvailable}

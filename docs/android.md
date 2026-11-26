@@ -1,0 +1,110 @@
+# GameRun på Android
+
+Android-appen använder samma kod, konto och databas som iPhone-appen. En förälder med iPhone kan alltså styra ett barn med Android, och tvärtom. Det som skiljer sig är tre saker:
+
+| Del | iPhone | Android |
+|---|---|---|
+| Låset | Apples Skärmtid (Family Controls) | GameRuns tillgänglighetstjänst "GameRun skärmtidslås" |
+| Appgränser | DeviceActivity | Androids användningsstatistik (Användningsåtkomst) |
+| Steg | Hälsa | Health Connect, och telefonens stegräknare under pass |
+
+Du kan bygga Android-appen på Windows eller Mac. Du behöver ingen Mac.
+
+---
+
+## Del 1: Installera verktygen (en gång)
+
+1. **Node.js 22 eller senare** från nodejs.org (välj LTS). Capacitor 8 fungerar inte med Node 18. Kontrollera med `node --version`.
+2. **Android Studio** från developer.android.com/studio. Klicka igenom installationen med standardvalen. Den installerar Android SDK och Java.
+3. **En Android-telefon med Android 8 eller senare.** Android 14 och senare har Health Connect inbyggt. På äldre telefoner installerar du appen Health Connect från Play Butik.
+4. Slå på **Utvecklaralternativ** på telefonen: Inställningar → Om telefonen → tryck sju gånger på **Build-nummer**. Slå sedan på **USB-felsökning** under Inställningar → System → Utvecklaralternativ.
+
+---
+
+## Del 2: Bygg och kör
+
+Öppna en terminal i projektmappen.
+
+Första gången:
+
+```
+npm install
+npx cap add android
+npm run android
+npx cap open android
+```
+
+Android Studio öppnas. Vänta tills raden längst ner säger att Gradle är klar, första gången kan det ta några minuter. Anslut telefonen med USB, godkänn "Tillåt USB-felsökning" på telefonen, välj telefonen högst upp och tryck på ▶ (Run).
+
+Efter varje ändring i koden:
+
+```
+npm run android
+```
+
+Tryck sedan ▶ igen i Android Studio.
+
+`npm run android` bygger appen, kopierar den till Android-projektet och ställer in det som behövs: lägsta Android-version 8 för Health Connect, och bara steg och distans som hälsobehörigheter.
+
+Lägg upp Android-projektet på GitHub när det fungerar, så att alla bygger samma sak:
+
+```
+git add android
+git commit -m "Lägg till Android-projektet"
+git push
+```
+
+---
+
+## Del 3: Slå på låset på barnets telefon
+
+Gör det här tillsammans med en förälder. Logga in som barnet och gå till **Hem**.
+
+1. Tryck **Slå på skärmtidslåset**. Läs rutan och tryck **Öppna Inställningar**. Gå till **Tillgänglighet**, ibland under **Installerade appar** eller **Hämtade appar**. Välj **GameRun skärmtidslås** och slå på det. Godkänn rutan om full kontroll. Gå tillbaka till GameRun.
+2. Tryck **Slå på användningsåtkomst** och slå på GameRun i listan. Gå tillbaka till GameRun.
+3. Tryck på **Ändra appar och lås** och ange förälderns kod. Välj låsläge och vilka appar som alltid ska vara tillåtna.
+4. För steg: gå till **Inställningar** i GameRun och slå på **Health Connect**. Tillåt steg och distans.
+
+Om knappen för GameRun skärmtidslås är grå eller säger **Begränsad inställning**: öppna Inställningar → Appar → GameRun → menyn ⋮ uppe till höger → **Tillåt begränsade inställningar**. Försök sedan igen. Android 13 och senare gör så för appar som inte kommer från Play Butik.
+
+---
+
+## Så fungerar låset på Android
+
+- När en låst app öppnas kommer GameRun fram i stället, och en kort text säger varför. Där kan barnet låsa upp med intjänad tid.
+- **Alltid öppet:** GameRun, hemskärmen, telefonsamtal och nödsamtal, tangentbordet och systemets behörighetsrutor.
+- **Hela telefonen** (standard): allt annat är låst utanför upplåst tid, utom apparna under **Alltid tillåtna appar**.
+- **Valda appar:** bara apparna under **Appar som spärras** är låsta.
+- **Skärmfri tid** låser allt utom alltid tillåtna appar, även mitt i en upplåst stund.
+- **Appgränser** räknar all användning sedan midnatt i de appar som gränsen gäller. När tiden är slut är apparna låsta resten av dagen, även när telefonen är upplåst.
+- **Inställningar och avinstallation är alltid låsta**, så att barnet inte kan stänga av låset. En förälder öppnar dem under **Ändra appar och lås → Telefonens inställningar**, med sin kod. Det fungerar till GameRun öppnas igen, eller högst 10 minuter. Snabbinställningarna (wifi, Bluetooth, ljud) i listen uppifrån fungerar alltid.
+- Appvalen sparas bara på telefonen. Android visar en lista över installerade appar. Det finns inga kategorier eller webbplatser som på iPhone.
+- Låstjänsten läser bara vilken app som är öppen, aldrig vad som står på skärmen.
+
+### Skillnader mot iPhone att känna till
+
+- På iPhone skyddar Apples Familjedelning låset. På Android kan den som har full tillgång till telefonen ändå ta bort låset, till exempel genom att starta i felsäkert läge eller återställa telefonen. Det går inte att hindra utan att telefonen hanteras av en organisation (Device Owner).
+- Vissa telefoner (till exempel Xiaomi, Huawei, OnePlus och ibland Samsung) stänger av tjänster för att spara batteri. Om låset slutar fungera: Inställningar → Appar → GameRun → Batteri → **Ingen begränsning** eller **Obegränsad**.
+- Steg från Health Connect kräver att något skriver steg dit: telefonens egen stegräkning (finns på nyare telefoner), Google Fit, Samsung Health eller Fitbit. Under ett pass visar GameRun telefonens stegräknare direkt, men tiden räknas från Health Connect när passet avslutas, precis som med Hälsa på iPhone.
+
+---
+
+## Felsökning
+
+| Felet | Så åtgärdar du det |
+|---|---|
+| "The Capacitor CLI requires NodeJS >=22" | Installera Node 22 (Del 1) och öppna en ny terminal. |
+| `npx cap add android` säger att android redan finns | Hoppa över det steget och kör `npm run android`. |
+| Gradle: "minSdkVersion 24 cannot be smaller than 26" | Kör `npm run android` igen. Skriptet höjer versionen till 26. |
+| Hem visar fortfarande "Slå på skärmtidslåset" | Kontrollera att GameRun skärmtidslås är **På** under Tillgänglighet. Stäng av och slå på igen om telefonen har startats om. |
+| Appgränserna låser aldrig | Kontrollera att GameRun är påslagen under Användningsåtkomst. |
+| Inga steg | Öppna Health Connect → Appbehörigheter → GameRun och tillåt Steg. Kontrollera att någon app skickar steg till Health Connect. |
+| Telefonen syns inte i Android Studio | Byt USB-kabel, godkänn USB-felsökning på telefonen och välj Filöverföring i USB-läget. |
+
+---
+
+## Inför Google Play
+
+- **Tillgänglighet:** Google kräver en deklaration i Play Console för appar som använder tillgänglighetstjänsten utan att vara ett hjälpmedel, plus en tydlig förklaring i appen. Rutan före Inställningar är den förklaringen. Tjänsten är markerad som `isAccessibilityTool="false"`.
+- **Health Connect:** Google granskar appar som läser hälsodata. Integritetssidan `public/privacypolicy.html` visas när någon trycker på integritetspolicyn i Health Connect. Gå igenom texten innan appen släpps.
+- **Användningsåtkomst** (`PACKAGE_USAGE_STATS`) ges av användaren i Inställningar och behöver ingen ansökan.

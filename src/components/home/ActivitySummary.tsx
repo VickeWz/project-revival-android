@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { healthKitService, type HealthData } from '@/services/healthKit';
 import { summarizeActivity } from '@/lib/activity-summary.functions';
 import { stepsToNextMinute } from '@/lib/pass-metrics';
+import { healthAccessHint, healthAppName } from "@/lib/platform";
 
 export function ActivitySummary({ onSync }: { onSync: (data: HealthData) => void }) {
   const summarize = useServerFn(summarizeActivity);
@@ -21,8 +22,8 @@ export function ActivitySummary({ onSync }: { onSync: (data: HealthData) => void
     setBusy(true);
     setError(null);
     try {
-      if (!healthKitService.isAvailable()) throw new Error('Synkning från Hälsa kräver att GameRun körs på en iPhone.');
-      if (!await healthKitService.requestAuthorization()) throw new Error('Tillåt GameRun att läsa steg från Hälsa i iPhones inställningar.');
+      if (!healthKitService.isAvailable()) throw new Error('Synkning av steg kräver GameRun-appen på telefonen.');
+      if (!await healthKitService.requestAuthorization()) throw new Error(healthAccessHint());
       const data = await healthKitService.getTodayData();
       if (!mounted.current) return;
       onSync(data);
@@ -31,7 +32,7 @@ export function ActivitySummary({ onSync }: { onSync: (data: HealthData) => void
       if (mounted.current) { setResult(summary); setError(summary.error); }
     } catch (error) {
       if (mounted.current) setError(error instanceof Error && error.message.startsWith('Synkning')
-        ? error.message : 'Kunde inte synka och sammanfatta. Kontrollera Hälsa-behörigheten och din anslutning.');
+        ? error.message : `Kunde inte synka och sammanfatta. Kontrollera behörigheten i ${healthAppName()} och din anslutning.`);
     } finally {
       pending.current = false;
       if (mounted.current) setBusy(false);

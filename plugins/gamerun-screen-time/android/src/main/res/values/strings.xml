@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gamerun_blocker_label">GameRun skärmtidslås</string>
+    <string name="gamerun_blocker_description">Låser appar när barnet inte har någon intjänad skärmtid kvar, under skärmfri tid och när en appgräns är slut. GameRun ser bara vilken app som är öppen, aldrig vad som står på skärmen. Stäng inte av utan en förälder.</string>
+</resources>

@@ -1,5 +1,5 @@
 // @ts-nocheck -- imported code written for a looser TypeScript config
-// HealthKit Service for iOS native integration
+// Health data on the phone: HealthKit (Hälsa) on iPhone, Health Connect on Android.
 // Uses the Capacitor 8-compatible Health plugin for real device data
 import { Capacitor } from '@capacitor/core';
 import { Health, type HealthDataType } from '@capgo/capacitor-health';
@@ -11,8 +11,9 @@ export interface HealthData {
   activeMinutes: number;
 }
 
-// Sample names for querying HealthKit
+// Sample names for querying HealthKit. Exercise time exists only in Apple Health.
 const READ_PERMISSIONS: HealthDataType[] = ['steps', 'distance', 'exerciseTime'];
+const ANDROID_READ_PERMISSIONS: HealthDataType[] = ['steps', 'distance'];
 
 export interface DailyHealthData {
   day: string;
@@ -23,11 +24,14 @@ export interface DailyHealthData {
 
 class HealthKitService {
   private isNative: boolean = false;
+  private isAndroid: boolean = false;
   private plugin: typeof Health | null = null;
 
   constructor() {
     // Check if we're running in a Capacitor native environment
-    this.isNative = Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'ios';
+    const platform = Capacitor.getPlatform();
+    this.isAndroid = platform === 'android';
+    this.isNative = Capacitor.isNativePlatform() && (platform === 'ios' || this.isAndroid);
     this.initPlugin();
   }
 
@@ -58,6 +62,13 @@ class HealthKitService {
       if (!this.plugin) {
         console.log('HealthKit plugin could not be loaded');
         return false;
+      }
+
+      if (this.isAndroid) {
+        // Health Connect reports what was granted; without steps there is nothing to earn from.
+        if (!(await this.plugin.isAvailable()).available) return false;
+        const status = await this.plugin.requestAuthorization({ read: ANDROID_READ_PERMISSIONS, write: [] });
+        return status.readAuthorized.includes('steps');
       }
 
       await this.plugin.requestAuthorization({
@@ -104,8 +115,8 @@ class HealthKitService {
         sampleName: 'distanceWalkingRunning',
       });
 
-      // Query exercise time
-      const exerciseResult = await this.querySamples({
+      // Query exercise time (Apple Health only)
+      const exerciseResult = this.isAndroid ? null : await this.querySamples({
         ...queryOptions,
         sampleName: 'appleExerciseTime',
       });
@@ -187,7 +198,7 @@ class HealthKitService {
 
   async getDistanceSince(startDate: Date): Promise<number> {
     if (!this.isNative) {
-      throw new Error('Hälsa är endast tillgängligt på iPhone.');
+      throw new Error('Steg kan bara läsas i GameRun-appen på telefonen.');
     }
 
     try {

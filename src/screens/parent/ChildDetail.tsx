@@ -37,7 +37,7 @@ interface ChildDetailProps {
   onRemove: () => void;
 }
 
-// "Elias" → "Elias iPhone", "Test Kid" → "Test Kids iPhone".
+// "Elias" → "Elias telefon", "Test Kid" → "Test Kids telefon".
 const genitive = (name: string) => (/[sxz]$/i.test(name) ? name : `${name}s`);
 
 /** One child for the parent: balance and giving time, today, the last seven days and the rules. */
@@ -193,7 +193,7 @@ export function ChildDetail({ child, refreshKey, onBack, onGive, onRemove }: Chi
               <span className="min-w-0 flex-1 whitespace-normal">
                 <span className="block font-semibold">Låsta och tillåtna appar</span>
                 <span className="block text-sm font-normal text-muted-foreground">
-                  Ändras på {genitive(child.name)} iPhone med en kod från dig
+                  Ändras på {genitive(child.name)} telefon med en kod från dig
                 </span>
               </span>
               <span className="shrink-0 text-primary">Visa kod</span>
@@ -220,7 +220,7 @@ export function ChildDetail({ child, refreshKey, onBack, onGive, onRemove }: Chi
       </section>
 
       <ActivityGoalModal open={goalOpen} onOpenChange={setGoalOpen} currentGoal={dailyStepGoal} onSave={updateGoal} />
-      <DeviceChangeCode childId={child.id} phone={`${genitive(child.name)} iPhone`} open={codeOpen} onOpenChange={setCodeOpen} />
+      <DeviceChangeCode childId={child.id} phone={`${genitive(child.name)} telefon`} open={codeOpen} onOpenChange={setCodeOpen} />
       <AlertDialog>
         <AlertDialogTrigger asChild>
           <Button variant="ghost" className="h-12 w-full text-destructive hover:bg-destructive/10 hover:text-destructive">

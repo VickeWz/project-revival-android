@@ -1,11 +1,27 @@
 {
   "name": "@gamerun/capacitor-screen-time",
   "version": "1.0.0",
-  "description": "GameRun native iOS Screen Time controls",
+  "description": "GameRun native Screen Time controls (iOS Screen Time, Android accessibility lock)",
   "license": "MIT",
   "type": "module",
   "main": "index.js",
-  "files": ["index.js", "Package.swift", "GamerunCapacitorScreenTime.podspec", "ios"],
-  "peerDependencies": { "@capacitor/core": ">=8.0.0" },
-  "capacitor": { "ios": { "src": "ios" } }
+  "files": [
+    "index.js",
+    "Package.swift",
+    "GamerunCapacitorScreenTime.podspec",
+    "ios",
+    "android/src",
+    "android/build.gradle"
+  ],
+  "peerDependencies": {
+    "@capacitor/core": ">=8.0.0"
+  },
+  "capacitor": {
+    "ios": {
+      "src": "ios"
+    },
+    "android": {
+      "src": "android"
+    }
+  }
 }

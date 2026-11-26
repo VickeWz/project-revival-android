@@ -188,7 +188,7 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
-        <Toaster position="top-center" mobileOffset={{ top: "calc(env(safe-area-inset-top) + 0.5rem)" }} />
+        <Toaster position="top-center" mobileOffset={{ top: "calc(var(--safe-area-inset-top, env(safe-area-inset-top)) + 0.5rem)" }} />
         <AuthProvider>
           {/* Respect the iPhone "Reduce Motion" setting for every framer-motion animation. */}
           <MotionConfig reducedMotion="user">

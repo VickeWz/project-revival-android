@@ -1,11 +1,27 @@
 {
   "name": "@gamerun/capacitor-motion",
   "version": "1.0.0",
-  "description": "GameRun iOS Core Motion pedometer bridge",
+  "description": "GameRun pedometer bridge (iOS Core Motion, Android step counter)",
   "license": "MIT",
   "type": "module",
   "main": "index.js",
-  "files": ["index.js", "Package.swift", "GamerunCapacitorMotion.podspec", "ios/Sources"],
-  "peerDependencies": { "@capacitor/core": ">=8.0.0" },
-  "capacitor": { "ios": { "src": "ios" } }
+  "files": [
+    "index.js",
+    "Package.swift",
+    "GamerunCapacitorMotion.podspec",
+    "ios/Sources",
+    "android/src",
+    "android/build.gradle"
+  ],
+  "peerDependencies": {
+    "@capacitor/core": ">=8.0.0"
+  },
+  "capacitor": {
+    "ios": {
+      "src": "ios"
+    },
+    "android": {
+      "src": "android"
+    }
+  }
 }

@@ -1,0 +1,140 @@
+package com.gamerun.motion;
+
+import android.Manifest;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
+import android.os.Build;
+import android.provider.Settings;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.PermissionState;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
+
+/**
+ * Live steps during a pass from the phone's step counter (Core Motion on iPhone). Sends
+ * cumulative steps since the pass started as "motionUpdate"; rewards still come from Health Connect.
+ */
+@CapacitorPlugin(
+    name = "GameRunMotion",
+    permissions = { @Permission(alias = GameRunMotionPlugin.ACTIVITY, strings = { Manifest.permission.ACTIVITY_RECOGNITION }) }
+)
+public class GameRunMotionPlugin extends Plugin implements SensorEventListener {
+    static final String ACTIVITY = "activity";
+    private static final String PREFS = "gamerun.motion";
+
+    private SensorManager sensors;
+    private String sessionId;
+    private boolean listening;
+
+    @Override
+    public void load() {
+        sensors = (SensorManager) getContext().getSystemService(Context.SENSOR_SERVICE);
+    }
+
+    @PluginMethod
+    public void start(PluginCall call) {
+        String id = call.getString("sessionId");
+        if (id == null || id.isEmpty() || id.length() > 64) {
+            call.reject("Okänt pass.");
+            return;
+        }
+        // Step counting needs the "Physical activity" permission from Android 10.
+        if (Build.VERSION.SDK_INT >= 29 && getPermissionState(ACTIVITY) != PermissionState.GRANTED) {
+            requestPermissionForAlias(ACTIVITY, call, "activityPermission");
+            return;
+        }
+        begin(call);
+    }
+
+    @PermissionCallback
+    private void activityPermission(PluginCall call) {
+        if (getPermissionState(ACTIVITY) == PermissionState.GRANTED) {
+            begin(call);
+        } else {
+            call.reject("Tillåt Fysisk aktivitet för att räkna steg.");
+        }
+    }
+
+    private synchronized void begin(PluginCall call) {
+        Sensor counter = sensors == null ? null : sensors.getDefaultSensor(Sensor.TYPE_STEP_COUNTER);
+        if (counter == null) {
+            call.reject("Telefonen saknar stegräknare.");
+            return;
+        }
+        if (listening) sensors.unregisterListener(this);
+        sessionId = call.getString("sessionId");
+        listening = sensors.registerListener(this, counter, SensorManager.SENSOR_DELAY_UI);
+        if (listening) call.resolve();
+        else call.reject("Stegräknaren kunde inte startas.");
+    }
+
+    @PluginMethod
+    public synchronized void stop(PluginCall call) {
+        String id = call.getString("sessionId");
+        if (listening && (id == null || id.equals(sessionId))) {
+            sensors.unregisterListener(this);
+            listening = false;
+            if (sessionId != null) prefs().edit().remove(sessionId).apply();
+            sessionId = null;
+        }
+        call.resolve();
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        if (listening && sensors != null) sensors.unregisterListener(this);
+        listening = false;
+        super.handleOnDestroy();
+    }
+
+    @Override
+    public void onSensorChanged(SensorEvent event) {
+        String id;
+        synchronized (this) {
+            id = sessionId;
+        }
+        if (id == null || event.values.length == 0) return;
+        long total = (long) event.values[0];
+        long baseline = baseline(id, total);
+        JSObject data = new JSObject();
+        data.put("sessionId", id);
+        data.put("steps", Math.max(0, total - baseline));
+        notifyListeners("motionUpdate", data);
+    }
+
+    @Override
+    public void onAccuracyChanged(Sensor sensor, int accuracy) {}
+
+    private SharedPreferences prefs() {
+        return getContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    /**
+     * The counter only counts since the phone started, so the pass keeps its first reading. It is
+     * saved per pass and boot, so a reloaded pass screen continues from the same number.
+     */
+    private long baseline(String id, long total) {
+        int boot = Settings.Global.getInt(getContext().getContentResolver(), Settings.Global.BOOT_COUNT, -1);
+        String saved = prefs().getString(id, null);
+        if (saved != null) {
+            String[] parts = saved.split(":");
+            try {
+                long value = Long.parseLong(parts[0]);
+                int savedBoot = Integer.parseInt(parts[1]);
+                if (savedBoot == boot && value <= total) return value;
+            } catch (RuntimeException ignored) {
+                // Unreadable: start over from this reading.
+            }
+        }
+        prefs().edit().putString(id, total + ":" + boot).apply();
+        return total;
+    }
+}

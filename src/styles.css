@@ -207,28 +207,29 @@
 }
 
 /*
- * iPhone safe areas. Capacitor runs with contentInset "never", so the web view
+ * Phone safe areas. Capacitor runs with contentInset "never", so the web view
  * extends under the status bar / Dynamic Island and the home indicator.
- * env() is 0 in a normal browser, so these are harmless on the web.
+ * env() is 0 in a normal browser, so these are harmless on the web. On Android 15+ Capacitor
+ * draws edge to edge and sets --safe-area-inset-* itself; iPhone has only env().
  */
 @utility safe-top {
-    padding-top: env(safe-area-inset-top);
+    padding-top: var(--safe-area-inset-top, env(safe-area-inset-top));
 }
 
 @utility header-safe {
-    padding-top: calc(env(safe-area-inset-top) + 1rem);
+    padding-top: calc(var(--safe-area-inset-top, env(safe-area-inset-top)) + 1rem);
 }
 
 @utility safe-bottom {
-    padding-bottom: env(safe-area-inset-bottom);
+    padding-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom));
 }
 
 /* Room for the fixed bottom navigation plus the home indicator. */
 @utility nav-safe-pb {
-    padding-bottom: calc(6.5rem + env(safe-area-inset-bottom));
+    padding-bottom: calc(6.5rem + var(--safe-area-inset-bottom, env(safe-area-inset-bottom)));
 }
 
 /* Bottom action area on screens without navigation (active pass, pass result). */
 @utility bottom-bar-safe {
-    padding-bottom: calc(env(safe-area-inset-bottom) + 1.5rem);
+    padding-bottom: calc(var(--safe-area-inset-bottom, env(safe-area-inset-bottom)) + 1.5rem);
 }

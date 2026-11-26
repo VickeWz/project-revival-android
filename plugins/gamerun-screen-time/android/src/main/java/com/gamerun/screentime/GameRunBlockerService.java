@@ -1,0 +1,274 @@
+package com.gamerun.screentime;
+
+import android.accessibilityservice.AccessibilityService;
+import android.content.BroadcastReceiver;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.Settings;
+import android.telecom.TelecomManager;
+import android.view.accessibility.AccessibilityEvent;
+import android.view.inputmethod.InputMethodInfo;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.Toast;
+import java.text.SimpleDateFormat;
+import java.util.Arrays;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Enforces the lock on Android (what ManagedSettings shields do on iPhone). It only reads which
+ * app is in front, never screen content. When a locked app opens, GameRun is brought to the front
+ * instead, so the child can unlock with earned time. Runs whenever it is turned on under
+ * Settings → Accessibility, also when GameRun itself is closed.
+ */
+public class GameRunBlockerService extends AccessibilityService {
+    private static final long FALLBACK_CHECK_MS = 60_000;
+    private static final long USAGE_MAX_AGE_MS = 10_000;
+    private static final int PROTECTED = 100;
+    private static volatile GameRunBlockerService running;
+
+    /** System screens that always stay open: the system itself, calls and permission dialogs. */
+    private static final Set<String> SYSTEM_APPS = new HashSet<>(Arrays.asList(
+        "android",
+        "com.android.systemui",
+        "com.android.phone",
+        "com.android.server.telecom",
+        "com.android.emergency",
+        "com.android.permissioncontroller",
+        "com.google.android.permissioncontroller",
+        "com.google.android.apps.healthdata",
+        "com.android.healthconnect.controller",
+        "com.google.android.healthconnect.controller"
+    ));
+    /** Settings and uninstall dialogs could turn the lock off, so they stay locked unless GameRun opens them. */
+    private static final Set<String> SETTINGS_APPS = new HashSet<>(Arrays.asList("com.android.settings"));
+    private static final Set<String> INSTALLER_APPS = new HashSet<>(Arrays.asList(
+        "com.android.packageinstaller",
+        "com.google.android.packageinstaller"
+    ));
+
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable recheck = this::evaluate;
+    private final Map<String, Boolean> activityCache = new HashMap<>();
+    private ScreenTimeState state;
+    private String foreground;
+    private String foregroundClass = "";
+    private Set<String> exempt;
+    private long exemptAt;
+    private String lastSent;
+    private long lastSentAt;
+    private BroadcastReceiver screenReceiver;
+
+    static boolean isRunning() {
+        return running != null;
+    }
+
+    /** Whether the service is switched on under Settings → Accessibility. */
+    static boolean isEnabled(Context context) {
+        String enabled = Settings.Secure.getString(context.getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+        if (enabled == null || enabled.isEmpty()) return false;
+        ComponentName me = new ComponentName(context, GameRunBlockerService.class);
+        for (String item : enabled.split(":")) {
+            if (me.equals(ComponentName.unflattenFromString(item))) return true;
+        }
+        return false;
+    }
+
+    /** Re-checks the app in front after the plugin changed the rules. Safe from any thread. */
+    static void refresh() {
+        GameRunBlockerService service = running;
+        if (service != null) service.handler.post(service::evaluate);
+    }
+
+    @Override
+    protected void onServiceConnected() {
+        super.onServiceConnected();
+        state = new ScreenTimeState(this);
+        running = this;
+        screenReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                evaluate();
+            }
+        };
+        IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_ON);
+        filter.addAction(Intent.ACTION_USER_PRESENT);
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(screenReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(screenReceiver, filter);
+        }
+        evaluate();
+    }
+
+    @Override
+    public void onAccessibilityEvent(AccessibilityEvent event) {
+        if (event == null || event.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
+        CharSequence pkg = event.getPackageName();
+        CharSequence cls = event.getClassName();
+        // Only activities count: dialogs, keyboards and toasts do not change which app is in front.
+        if (pkg == null || cls == null || !isActivity(pkg.toString(), cls.toString())) return;
+        foreground = pkg.toString();
+        foregroundClass = cls.toString();
+        evaluate();
+    }
+
+    @Override
+    public void onInterrupt() {}
+
+    @Override
+    public boolean onUnbind(Intent intent) {
+        stop();
+        return super.onUnbind(intent);
+    }
+
+    @Override
+    public void onDestroy() {
+        stop();
+        super.onDestroy();
+    }
+
+    private void stop() {
+        if (running == this) running = null;
+        handler.removeCallbacksAndMessages(null);
+        if (screenReceiver != null) {
+            try {
+                unregisterReceiver(screenReceiver);
+            } catch (IllegalArgumentException ignored) {
+                // Already unregistered.
+            }
+            screenReceiver = null;
+        }
+    }
+
+    private void evaluate() {
+        if (state == null) return;
+        handler.removeCallbacks(recheck);
+        final long now = System.currentTimeMillis();
+        state.reconcile(now);
+        LockRules.Snapshot rules = state.snapshot();
+        LockRules.Usage usage = packages -> UsageTracker.usedToday(this, packages, System.currentTimeMillis(), USAGE_MAX_AGE_MS);
+        String pkg = foreground;
+        long next = LockRules.nextChange(rules, now, FALLBACK_CHECK_MS);
+        if (pkg != null && !isExempt(pkg, now)) {
+            LockRules.Verdict verdict = isProtected(pkg, foregroundClass)
+                ? (state.temporarilyAllowed(pkg, now) ? LockRules.Verdict.ALLOW : new LockRules.Verdict(PROTECTED, 0))
+                : LockRules.decide(rules, pkg, now, usage);
+            if (verdict.kind != LockRules.Verdict.OPEN) {
+                sendToGameRun(pkg, verdict);
+            } else {
+                long left = LockRules.limitTimeLeft(rules, pkg, usage);
+                if (left > 0) next = Math.min(next, now + Math.max(5_000, left));
+            }
+        }
+        handler.postDelayed(recheck, Math.max(1_000, next - now));
+    }
+
+    private boolean isExempt(String pkg, long now) {
+        if (pkg.equals(getPackageName())) return true;
+        if (exempt == null || now - exemptAt > 5 * 60_000 || now < exemptAt) {
+            exempt = systemApps();
+            exemptAt = now;
+        }
+        return exempt.contains(pkg);
+    }
+
+    private static boolean isProtected(String pkg, String cls) {
+        return SETTINGS_APPS.contains(pkg) || (INSTALLER_APPS.contains(pkg) && cls.contains("Uninstall"));
+    }
+
+    /** Home screens, the default phone app and keyboards, plus the fixed system list. */
+    private Set<String> systemApps() {
+        Set<String> apps = new HashSet<>(SYSTEM_APPS);
+        PackageManager pm = getPackageManager();
+        Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
+        for (ResolveInfo info : pm.queryIntentActivities(home, 0)) {
+            if (info.activityInfo != null && !SETTINGS_APPS.contains(info.activityInfo.packageName)) apps.add(info.activityInfo.packageName);
+        }
+        TelecomManager telecom = (TelecomManager) getSystemService(Context.TELECOM_SERVICE);
+        if (telecom != null && telecom.getDefaultDialerPackage() != null) apps.add(telecom.getDefaultDialerPackage());
+        InputMethodManager keyboards = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (keyboards != null) {
+            for (InputMethodInfo info : keyboards.getEnabledInputMethodList()) apps.add(info.getPackageName());
+        }
+        return apps;
+    }
+
+    private boolean isActivity(String pkg, String cls) {
+        String key = pkg + "/" + cls;
+        Boolean cached = activityCache.get(key);
+        if (cached != null) return cached;
+        boolean result;
+        try {
+            getPackageManager().getActivityInfo(new ComponentName(pkg, cls), 0);
+            result = true;
+        } catch (PackageManager.NameNotFoundException e) {
+            result = false;
+        }
+        if (activityCache.size() > 500) activityCache.clear();
+        activityCache.put(key, result);
+        return result;
+    }
+
+    /** Brings GameRun to the front over the locked app; falls back to the home screen. */
+    private void sendToGameRun(final String pkg, LockRules.Verdict verdict) {
+        long now = System.currentTimeMillis();
+        if (pkg.equals(lastSent) && now - lastSentAt < 1_500) return;
+        lastSent = pkg;
+        lastSentAt = now;
+        Intent launch = getPackageManager().getLaunchIntentForPackage(getPackageName());
+        boolean started = false;
+        if (launch != null) {
+            // NO_USER_ACTION keeps video apps from switching to picture-in-picture.
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_USER_ACTION);
+            launch.putExtra("gamerun.blockedPackage", pkg);
+            try {
+                startActivity(launch);
+                started = true;
+            } catch (RuntimeException ignored) {
+                // Some phones refuse background starts; the home screen below still locks the app.
+            }
+        }
+        if (!started) performGlobalAction(GLOBAL_ACTION_HOME);
+        handler.postDelayed(() -> {
+            if (pkg.equals(foreground)) performGlobalAction(GLOBAL_ACTION_HOME);
+        }, 700);
+        Toast.makeText(this, message(pkg, verdict), Toast.LENGTH_LONG).show();
+    }
+
+    private String message(String pkg, LockRules.Verdict verdict) {
+        String app = label(pkg);
+        switch (verdict.kind) {
+            case LockRules.Verdict.DOWNTIME:
+                return "Skärmfri tid till " + new SimpleDateFormat("HH:mm", new Locale("sv", "SE")).format(new Date(verdict.until)) + ".";
+            case LockRules.Verdict.LIMIT:
+                return "Dagens appgräns för " + app + " är slut.";
+            case PROTECTED:
+                return "Inställningar är låsta. En förälder kan öppna dem i GameRun.";
+            default:
+                return app + " är låst. Lås upp med tid du har tjänat i GameRun.";
+        }
+    }
+
+    private String label(String pkg) {
+        try {
+            PackageManager pm = getPackageManager();
+            ApplicationInfo info = pm.getApplicationInfo(pkg, 0);
+            return String.valueOf(pm.getApplicationLabel(info));
+        } catch (PackageManager.NameNotFoundException e) {
+            return "Appen";
+        }
+    }
+}

@@ -5,10 +5,10 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { createDeviceChangeCode } from "@/lib/device-change-code";
 import { secondsLeft } from "@/lib/pairing-code";
 
-/** Parent: shows a one-time code that lets the child's iPhone change apps and lock mode. */
+/** Parent: shows a one-time code that lets the child's phone change apps and lock mode. */
 export function DeviceChangeCode({ childId, phone, open, onOpenChange }: {
   childId: string;
-  /** For example "Elias iPhone". */
+  /** For example "Elias telefon". */
   phone: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;

@@ -1,0 +1,249 @@
+package com.gamerun.screentime;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.regex.Pattern;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/**
+ * The lock's saved state on the child's phone, shared by the plugin and the blocker service
+ * (both run in the app's process). App choices are package names and never leave the phone.
+ */
+final class ScreenTimeState {
+    /** The longest unlock window the server hands out (180 minutes), plus clock slack. */
+    static final long MAX_UNLOCK_MS = (180L * 60 + 5) * 1000;
+    private static final String PREFS = "gamerun.screentime";
+    private static final Pattern UUID_PATTERN =
+        Pattern.compile("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$");
+
+    private final SharedPreferences prefs;
+
+    ScreenTimeState(Context context) {
+        prefs = context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    static boolean isUuid(String value) {
+        return value != null && UUID_PATTERN.matcher(value).matches();
+    }
+
+    // MARK: - Device and unlock window
+
+    synchronized String deviceId() {
+        String id = prefs.getString("deviceId", null);
+        if (id == null) {
+            id = UUID.randomUUID().toString();
+            prefs.edit().putString("deviceId", id).commit();
+        }
+        return id;
+    }
+
+    /** End of the unlock window in ms since 1970, 0 when there has been none. */
+    long expiresAt() {
+        return prefs.getLong("expiresAt", 0);
+    }
+
+    String sessionId() {
+        return prefs.getString("sessionId", "");
+    }
+
+    boolean unlocked(long now) {
+        return expiresAt() > now;
+    }
+
+    void startWindow(String sessionId, long expiresAt) {
+        prefs.edit().putString("sessionId", sessionId).putLong("expiresAt", expiresAt).commit();
+    }
+
+    /** Downtime ends an unlock window on the phone. The server never lets a window reach into downtime. */
+    void reconcile(long now) {
+        if (unlocked(now) && LockRules.downtimeEnd(downtimes(), now) != null) {
+            prefs.edit().putLong("expiresAt", now).commit();
+        }
+    }
+
+    // MARK: - Lock mode and app choices
+
+    String lockMode() {
+        return LockRules.MODE_SELECTED.equals(prefs.getString("lockMode", LockRules.MODE_ALL)) ? LockRules.MODE_SELECTED : LockRules.MODE_ALL;
+    }
+
+    void setLockMode(String mode) {
+        prefs.edit().putString("lockMode", mode).commit();
+    }
+
+    /** Apps locked in the "selected" mode. */
+    Set<String> blocked() {
+        return new HashSet<>(prefs.getStringSet("blocked", Collections.<String>emptySet()));
+    }
+
+    /** Apps that stay open in the "all" mode and during downtime. */
+    Set<String> allowed() {
+        return new HashSet<>(prefs.getStringSet("allowed", Collections.<String>emptySet()));
+    }
+
+    void saveBlocked(Set<String> apps) {
+        prefs.edit().putStringSet("blocked", new HashSet<>(apps)).commit();
+    }
+
+    void saveAllowed(Set<String> apps) {
+        prefs.edit().putStringSet("allowed", new HashSet<>(apps)).commit();
+    }
+
+    /** GameRun itself is never locked on Android, so the "all" mode works without any allowed app. */
+    boolean isConfigured() {
+        return LockRules.MODE_ALL.equals(lockMode()) || !blocked().isEmpty();
+    }
+
+    // MARK: - Settings passes
+
+    /** Lets GameRun open a system settings screen that is otherwise locked, until `until` or GameRun returns. */
+    void allowTemporarily(Set<String> packages, long until) {
+        prefs.edit().putStringSet("passPackages", new HashSet<>(packages)).putLong("passUntil", until).commit();
+    }
+
+    void endTemporaryAccess() {
+        prefs.edit().remove("passPackages").remove("passUntil").commit();
+    }
+
+    boolean temporarilyAllowed(String pkg, long now) {
+        return prefs.getLong("passUntil", 0) > now && prefs.getStringSet("passPackages", Collections.<String>emptySet()).contains(pkg);
+    }
+
+    // MARK: - Skärmfri tid (downtime)
+
+    /** Exactly what JavaScript last sent, so it can skip unchanged rules. */
+    String downtimeJson() {
+        return prefs.getString("downtimeJson", "");
+    }
+
+    void saveDowntimes(String json) {
+        prefs.edit().putString("downtimeJson", json).commit();
+    }
+
+    List<LockRules.Downtime> downtimes() {
+        List<LockRules.Downtime> rules = parseDowntimes(downtimeJson());
+        return rules == null ? new ArrayList<LockRules.Downtime>() : rules;
+    }
+
+    /** Parses [{ weekdays: [1–7], start, end }]. Null when anything is invalid. */
+    static List<LockRules.Downtime> parseDowntimes(String json) {
+        if (json == null || json.isEmpty()) return null;
+        try {
+            JSONArray array = new JSONArray(json);
+            if (array.length() > 8) return null;
+            List<LockRules.Downtime> rules = new ArrayList<>();
+            for (int i = 0; i < array.length(); i++) {
+                JSONObject item = array.getJSONObject(i);
+                JSONArray days = item.getJSONArray("weekdays");
+                Set<Integer> weekdays = new HashSet<>();
+                for (int j = 0; j < days.length(); j++) weekdays.add(days.getInt(j));
+                LockRules.Downtime rule = new LockRules.Downtime(weekdays, item.getInt("start"), item.getInt("end"));
+                if (!rule.isValid()) return null;
+                rules.add(rule);
+            }
+            return rules;
+        } catch (JSONException e) {
+            return null;
+        }
+    }
+
+    // MARK: - Appgränser (daily limits)
+
+    String limitsJson() {
+        return prefs.getString("limitsJson", "");
+    }
+
+    List<LockRules.Limit> limits() {
+        List<LockRules.Limit> limits = parseLimits(limitsJson());
+        return limits == null ? new ArrayList<LockRules.Limit>() : limits;
+    }
+
+    /** Parses [{ id, minutes }]. Null when anything is invalid. */
+    static List<LockRules.Limit> parseLimits(String json) {
+        if (json == null || json.isEmpty()) return null;
+        try {
+            JSONArray array = new JSONArray(json);
+            if (array.length() > 20) return null;
+            List<LockRules.Limit> limits = new ArrayList<>();
+            for (int i = 0; i < array.length(); i++) {
+                JSONObject item = array.getJSONObject(i);
+                LockRules.Limit limit = new LockRules.Limit(item.getString("id"), item.getInt("minutes"));
+                if (!limit.isValid()) return null;
+                limits.add(limit);
+            }
+            return limits;
+        } catch (JSONException e) {
+            return null;
+        }
+    }
+
+    /** Replaces the limits and forgets the apps of limits that no longer exist. */
+    void saveLimits(String json, List<LockRules.Limit> limits) {
+        Set<String> keep = new HashSet<>();
+        for (LockRules.Limit limit : limits) keep.add(limit.id);
+        Map<String, Set<String>> selections = limitSelections();
+        selections.keySet().retainAll(keep);
+        prefs.edit().putString("limitsJson", json).putString("limitSelections", encodeSelections(selections)).commit();
+    }
+
+    Map<String, Set<String>> limitSelections() {
+        Map<String, Set<String>> result = new HashMap<>();
+        try {
+            JSONObject all = new JSONObject(prefs.getString("limitSelections", "{}"));
+            Iterator<String> ids = all.keys();
+            while (ids.hasNext()) {
+                String id = ids.next();
+                JSONArray apps = all.getJSONArray(id);
+                Set<String> set = new HashSet<>();
+                for (int i = 0; i < apps.length(); i++) set.add(apps.getString(i));
+                result.put(id, set);
+            }
+        } catch (JSONException ignored) {
+            // Unreadable choices are dropped; a parent picks the apps again.
+        }
+        return result;
+    }
+
+    void saveLimitSelection(String id, Set<String> apps) {
+        Map<String, Set<String>> selections = limitSelections();
+        selections.put(id, new HashSet<>(apps));
+        prefs.edit().putString("limitSelections", encodeSelections(selections)).commit();
+    }
+
+    private static String encodeSelections(Map<String, Set<String>> selections) {
+        JSONObject all = new JSONObject();
+        try {
+            for (Map.Entry<String, Set<String>> entry : selections.entrySet()) {
+                all.put(entry.getKey(), new JSONArray(entry.getValue()));
+            }
+        } catch (JSONException ignored) {
+            // Keys are limit ids (strings), so put() cannot fail.
+        }
+        return all.toString();
+    }
+
+    // MARK: - Everything at once
+
+    LockRules.Snapshot snapshot() {
+        LockRules.Snapshot s = new LockRules.Snapshot();
+        s.mode = lockMode();
+        s.blocked = blocked();
+        s.allowed = allowed();
+        s.expiresAt = expiresAt();
+        s.downtimes = downtimes();
+        s.limits = limits();
+        s.limitApps = limitSelections();
+        return s;
+    }
+}

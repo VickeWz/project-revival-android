@@ -16,6 +16,10 @@ export interface ScreenTimeStatus extends LockStatus {
   /** The JSON last sent with setDowntime / setLimits, to skip unchanged rules. */
   downtimeJson?: string;
   limitsJson?: string;
+  /** Android only: the lock is turned on in two places in Settings. */
+  platform?: 'android';
+  accessibilityEnabled?: boolean;
+  usageAccess?: boolean;
 }
 interface ScreenTimePlugin {
   status(): Promise<ScreenTimeStatus>;
@@ -31,9 +35,12 @@ interface ScreenTimePlugin {
   setLimits(options: { json: string }): Promise<ScreenTimeStatus>;
   selectLimitApps(options: { limitId: string; name: string }): Promise<ScreenTimeStatus>;
   activate(options: { sessionId: string; expiresAt: number }): Promise<ScreenTimeStatus>;
+  /** Android only: opens the phone's Settings, which the lock otherwise keeps closed. */
+  openSettings(): Promise<ScreenTimeStatus>;
 }
 export const screenTimePlugin = registerPlugin<ScreenTimePlugin>('GameRunScreenTime');
-export const screenTimeAvailable = () => Capacitor.getPlatform() === 'ios' && Capacitor.isPluginAvailable('GameRunScreenTime');
+export const screenTimeAvailable = () =>
+  ['ios', 'android'].includes(Capacitor.getPlatform()) && Capacitor.isPluginAvailable('GameRunScreenTime');
 
 export async function redeemTime(id: string, device: string, minutes: number) {
   const { data, error } = await supabase.rpc('redeem_screen_time', { p_id: id, p_device_id: device, p_minutes: minutes });

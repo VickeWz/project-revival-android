@@ -3,8 +3,8 @@ import { Button } from "@/components/ui/button";
 import { useNavigate } from "@/lib/router-compat";
 import { ArrowLeft, ChevronDown } from "lucide-react";
 const questions = [
-  ["Hur tjänar jag skärmtid?", "Stegen under ett pass hämtas från din iPhone. Varje 200 steg ger 1 minut. När du avslutar passet stäms stegen av mot Hälsa och tiden sparas."],
-  ["Varför uppdateras inte stegen?", "Kontrollera att GameRun får läsa steg och distans i iPhones Hälsa-inställningar. Rörelsesensorn ger snabbare uppdateringar under pass, men iPhone kan leverera uppgifterna med fördröjning."],
+  ["Hur tjänar jag skärmtid?", "Stegen under ett pass hämtas från telefonen. Varje 200 steg ger 1 minut. När du avslutar passet stäms stegen av mot Hälsa (iPhone) eller Health Connect (Android) och tiden sparas."],
+  ["Varför uppdateras inte stegen?", "Kontrollera att GameRun får läsa steg och distans i Hälsa (iPhone) eller Health Connect (Android). Rörelsesensorn ger snabbare uppdateringar under pass, men telefonen kan leverera uppgifterna med fördröjning. På Android behöver en app som räknar steg, till exempel Google Fit, Samsung Health eller Fitbit, skicka dem till Health Connect."],
   ["Hur kopplar jag mitt konto till en förälder?", "Din förälder kan välja Lägg till barn och koppla ditt konto med dina inloggningsuppgifter."],
   ["Hur ber jag om extra tid?", "Öppna din profil, välj antal minuter och skicka en förfrågan till din kopplade förälder."],
 ];

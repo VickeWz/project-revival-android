@@ -1,0 +1,39 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- App limits: today's foreground time per app. Granted by a parent under Settings → Usage access. -->
+    <uses-permission
+        android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
+
+    <!-- The app picker lists apps on the home screen; the lock never blocks home screens. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
+        <!-- Uninstall dialogs stay locked, so the lock must be able to recognise them. -->
+        <package android:name="com.android.packageinstaller" />
+        <package android:name="com.google.android.packageinstaller" />
+    </queries>
+
+    <application>
+        <!-- The lock itself. Turned on under Settings → Accessibility; reads which app is in front only. -->
+        <service
+            android:name="com.gamerun.screentime.GameRunBlockerService"
+            android:exported="true"
+            android:label="@string/gamerun_blocker_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/gamerun_blocker_service" />
+        </service>
+    </application>
+</manifest>

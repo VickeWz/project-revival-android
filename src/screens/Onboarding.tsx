@@ -55,7 +55,7 @@ const childSteps: OnboardingStep[] = [
   {
     icon: <Footprints className="w-8 h-8" />,
     title: "Starta ett pass",
-    description: "Gå eller spring under ett pass. Steg och distans hämtas från din iPhone.",
+    description: "Gå eller spring under ett pass. Steg och distans hämtas från telefonen.",
     color: "gradient-hero"
   },
   {

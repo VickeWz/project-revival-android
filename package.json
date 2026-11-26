@@ -13,7 +13,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "build:native": "vite build --config vite.native.config.ts",
-    "ios": "npm run build:native && cap sync ios && node scripts/configure-ios.mjs"
+    "ios": "npm run build:native && cap sync ios && node scripts/configure-ios.mjs",
+    "android": "npm run build:native && cap sync android && node scripts/configure-android.mjs"
   },
   "overrides": {
     "rolldown": "1.2.1"

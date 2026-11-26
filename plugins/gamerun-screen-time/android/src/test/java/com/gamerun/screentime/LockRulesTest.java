@@ -1,0 +1,128 @@
+package com.gamerun.screentime;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
+
+import java.util.Arrays;
+import java.util.Calendar;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.TimeZone;
+import org.junit.Before;
+import org.junit.Test;
+
+public class LockRulesTest {
+    private static final Set<Integer> ALL_DAYS = new HashSet<>(Arrays.asList(1, 2, 3, 4, 5, 6, 7));
+    private final Map<String, Long> used = new HashMap<>();
+    private final LockRules.Usage usage = packages -> {
+        long total = 0;
+        for (String pkg : packages) total += used.getOrDefault(pkg, 0L);
+        return total;
+    };
+
+    @Before
+    public void stockholm() {
+        TimeZone.setDefault(TimeZone.getTimeZone("Europe/Stockholm"));
+        used.clear();
+    }
+
+    /** 2026-11-25 (a Wednesday) at hh:mm, local time. */
+    private static long at(int hour, int minute) {
+        Calendar time = Calendar.getInstance();
+        time.clear();
+        time.set(2026, Calendar.NOVEMBER, 25, hour, minute);
+        return time.getTimeInMillis();
+    }
+
+    private static LockRules.Snapshot rules() {
+        LockRules.Snapshot s = new LockRules.Snapshot();
+        s.allowed.add("com.whatsapp");
+        s.blocked.add("com.zhiliaoapp.musically");
+        return s;
+    }
+
+    @Test
+    public void allModeLocksEverythingButAllowedApps() {
+        LockRules.Snapshot s = rules();
+        assertEquals(LockRules.Verdict.LOCKED, LockRules.decide(s, "com.google.android.youtube", at(12, 0), usage).kind);
+        assertEquals(LockRules.Verdict.OPEN, LockRules.decide(s, "com.whatsapp", at(12, 0), usage).kind);
+    }
+
+    @Test
+    public void selectedModeLocksOnlyChosenApps() {
+        LockRules.Snapshot s = rules();
+        s.mode = LockRules.MODE_SELECTED;
+        assertEquals(LockRules.Verdict.LOCKED, LockRules.decide(s, "com.zhiliaoapp.musically", at(12, 0), usage).kind);
+        assertEquals(LockRules.Verdict.OPEN, LockRules.decide(s, "com.google.android.youtube", at(12, 0), usage).kind);
+    }
+
+    @Test
+    public void unlockWindowOpensUntilItExpires() {
+        LockRules.Snapshot s = rules();
+        s.expiresAt = at(12, 30);
+        assertEquals(LockRules.Verdict.OPEN, LockRules.decide(s, "com.google.android.youtube", at(12, 29), usage).kind);
+        assertEquals(LockRules.Verdict.LOCKED, LockRules.decide(s, "com.google.android.youtube", at(12, 30), usage).kind);
+    }
+
+    @Test
+    public void downtimeOverAMidnightLocksEvenWhenUnlocked() {
+        LockRules.Snapshot s = rules();
+        s.downtimes.add(new LockRules.Downtime(ALL_DAYS, 21 * 60, 7 * 60));
+        s.expiresAt = at(23, 0);
+        LockRules.Verdict verdict = LockRules.decide(s, "com.google.android.youtube", at(22, 0), usage);
+        assertEquals(LockRules.Verdict.DOWNTIME, verdict.kind);
+        assertEquals(at(7, 0) + 24 * 3600_000L, verdict.until);
+        assertEquals(LockRules.Verdict.OPEN, LockRules.decide(s, "com.whatsapp", at(22, 0), usage).kind);
+        // The morning part belongs to the rule that started yesterday.
+        assertEquals(Long.valueOf(at(7, 0)), LockRules.downtimeEnd(s.downtimes, at(6, 0)));
+        assertNull(LockRules.downtimeEnd(s.downtimes, at(7, 0)));
+    }
+
+    @Test
+    public void downtimeOnlyOnChosenWeekdays() {
+        // 4 = Wednesday; the rule runs only on weekends.
+        LockRules.Downtime weekend = new LockRules.Downtime(new HashSet<>(Arrays.asList(1, 7)), 9 * 60, 10 * 60);
+        assertNull(LockRules.downtimeEnd(Arrays.asList(weekend), at(9, 30)));
+        Calendar saturday = Calendar.getInstance();
+        saturday.setTimeInMillis(at(9, 0));
+        saturday.add(Calendar.DAY_OF_MONTH, 3);
+        assertEquals(Long.valueOf(saturday.getTimeInMillis()), LockRules.nextDowntimeStart(Arrays.asList(weekend), at(9, 30)));
+    }
+
+    @Test
+    public void usedUpLimitLocksAlsoWhileUnlocked() {
+        LockRules.Snapshot s = rules();
+        s.expiresAt = at(13, 0);
+        s.limits.add(new LockRules.Limit("games", 30));
+        s.limitApps.put("games", new HashSet<>(Arrays.asList("com.roblox.client", "com.whatsapp")));
+        used.put("com.roblox.client", 20 * 60_000L);
+        assertEquals(LockRules.Verdict.OPEN, LockRules.decide(s, "com.roblox.client", at(12, 0), usage).kind);
+        assertEquals(10 * 60_000L, LockRules.limitTimeLeft(s, "com.roblox.client", usage));
+        // Time in every app of the limit counts together.
+        used.put("com.whatsapp", 10 * 60_000L);
+        assertEquals(LockRules.Verdict.LIMIT, LockRules.decide(s, "com.roblox.client", at(12, 0), usage).kind);
+        assertEquals(LockRules.Verdict.LIMIT, LockRules.decide(s, "com.whatsapp", at(12, 0), usage).kind);
+        assertEquals(-1, LockRules.limitTimeLeft(s, "com.roblox.client", usage));
+    }
+
+    @Test
+    public void nextChangeIsTheEarliestClockEvent() {
+        LockRules.Snapshot s = rules();
+        s.expiresAt = at(12, 10);
+        assertEquals(at(12, 10), LockRules.nextChange(s, at(12, 0), 60 * 60_000L));
+        s.expiresAt = 0;
+        assertEquals(at(12, 1), LockRules.nextChange(s, at(12, 0), 60_000L));
+        s.downtimes.add(new LockRules.Downtime(ALL_DAYS, 12 * 60 + 5, 13 * 60));
+        assertEquals(at(12, 5), LockRules.nextChange(s, at(12, 0), 60 * 60_000L));
+    }
+
+    @Test
+    public void downtimeValidationMatchesTheIphone() {
+        assertEquals(false, new LockRules.Downtime(ALL_DAYS, 600, 610).isValid());
+        assertEquals(true, new LockRules.Downtime(ALL_DAYS, 1430, 5).isValid());
+        assertEquals(false, new LockRules.Downtime(new HashSet<>(Arrays.asList(0)), 60, 120).isValid());
+        assertEquals(false, new LockRules.Downtime(ALL_DAYS, 60, 60).isValid());
+    }
+}

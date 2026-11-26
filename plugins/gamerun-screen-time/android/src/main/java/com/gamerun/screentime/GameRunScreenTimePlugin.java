@@ -1,0 +1,339 @@
+package com.gamerun.screentime;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.content.pm.ResolveInfo;
+import android.net.Uri;
+import android.provider.Settings;
+import com.getcapacitor.JSArray;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * The Android side of GameRun's screen time lock, with the same methods and answers as the
+ * iPhone plugin (GameRunScreenTimePlugin.swift). Enforcement lives in GameRunBlockerService.
+ */
+@CapacitorPlugin(name = "GameRunScreenTime")
+public class GameRunScreenTimePlugin extends Plugin {
+    private static final long SETTINGS_PASS_MS = 10 * 60_000;
+    private static final long USAGE_MAX_AGE_MS = 10_000;
+
+    private ScreenTimeState state;
+    private PluginCall waitingForSettings;
+    private boolean pickerOpen;
+
+    private interface Save {
+        void apply(Set<String> chosen);
+    }
+
+    @Override
+    public void load() {
+        state = new ScreenTimeState(getContext());
+    }
+
+    private boolean serviceOn() {
+        return GameRunBlockerService.isEnabled(getContext());
+    }
+
+    private boolean usageOn() {
+        return UsageTracker.hasAccess(getContext());
+    }
+
+    /** Both switches a parent turns on: Accessibility (the lock) and Usage access (app limits). */
+    private boolean authorized() {
+        return serviceOn() && usageOn();
+    }
+
+    private JSObject payload() {
+        long now = System.currentTimeMillis();
+        state.reconcile(now);
+        LockRules.Snapshot rules = state.snapshot();
+        Long downtimeEnd = LockRules.downtimeEnd(rules.downtimes, now);
+        Long nextDowntime = LockRules.nextDowntimeStart(rules.downtimes, now);
+        Map<String, Set<String>> selections = rules.limitApps;
+        JSArray limits = new JSArray();
+        for (LockRules.Limit limit : rules.limits) {
+            Set<String> apps = selections.get(limit.id);
+            int count = apps == null ? 0 : apps.size();
+            boolean reached = count > 0 && UsageTracker.usedToday(getContext(), apps, now, USAGE_MAX_AGE_MS) >= limit.minutes * 60_000L;
+            JSObject item = new JSObject();
+            item.put("id", limit.id);
+            item.put("minutes", limit.minutes);
+            item.put("selectionCount", count);
+            item.put("reached", reached);
+            limits.put(item);
+        }
+        boolean service = serviceOn();
+        boolean usage = usageOn();
+        JSObject p = new JSObject();
+        p.put("platform", "android");
+        p.put("authorized", service && usage);
+        p.put("accessibilityEnabled", service);
+        p.put("usageAccess", usage);
+        p.put("selectionCount", rules.blocked.size());
+        p.put("blockedCount", rules.blocked.size());
+        p.put("lockMode", rules.mode);
+        // GameRun counts as allowed: it is never locked on Android.
+        p.put("allowedCount", rules.allowed.size() + 1);
+        p.put("needsAllowedApps", false);
+        p.put("downtimeActive", downtimeEnd != null);
+        p.put("downtimeEndsAt", downtimeEnd == null ? 0 : downtimeEnd);
+        p.put("nextDowntimeAt", nextDowntime == null ? 0 : nextDowntime);
+        p.put("limits", limits);
+        p.put("downtimeJson", state.downtimeJson());
+        p.put("limitsJson", state.limitsJson());
+        p.put("deviceId", state.deviceId());
+        p.put("expiresAt", rules.expiresAt);
+        p.put("sessionId", state.sessionId());
+        p.put("configured", true);
+        return p;
+    }
+
+    private boolean approved(PluginCall call) {
+        if (!authorized()) {
+            call.reject("Godkänn skärmtid med förälder först.");
+            return false;
+        }
+        return true;
+    }
+
+    /** Lock settings may only change between unlock windows, never while apps are open. */
+    private boolean canChangeLock(PluginCall call) {
+        if (!authorized() || state.unlocked(System.currentTimeMillis())) {
+            call.reject("Appval kräver godkännande och ett avslutat tidsfönster.");
+            return false;
+        }
+        return true;
+    }
+
+    @PluginMethod
+    public void status(PluginCall call) {
+        call.resolve(payload());
+    }
+
+    // MARK: - Turning the lock on
+
+    /**
+     * Opens the next switch a parent has to turn on (Accessibility, then Usage access) after
+     * explaining why. Resolves when the child returns to GameRun.
+     */
+    @PluginMethod
+    public void authorize(final PluginCall call) {
+        if (authorized()) {
+            call.resolve(payload());
+            return;
+        }
+        final Activity activity = getActivity();
+        if (activity == null || waitingForSettings != null) {
+            call.reject("Inställningar är redan öppna.");
+            return;
+        }
+        final boolean service = serviceOn();
+        final String title = service ? "Steg 2 av 2: Användningsåtkomst" : "Steg 1 av 2: Tillgänglighet";
+        final String message = service
+            ? "Slå på GameRun under Användningsåtkomst. Det behövs för att räkna hur länge appar med appgräns har använts i dag."
+            : "Slå på \"GameRun skärmtidslås\" under Tillgänglighet (ibland under Installerade appar eller Hämtade appar). "
+                + "GameRun ser bara vilken app som är öppen, aldrig vad som står på skärmen, och låser appar när det inte finns tid kvar. "
+                + "Gör det tillsammans med en förälder.";
+        final String action = service ? Settings.ACTION_USAGE_ACCESS_SETTINGS : Settings.ACTION_ACCESSIBILITY_SETTINGS;
+        activity.runOnUiThread(() -> new AlertDialog.Builder(activity, AppPicker.dialogTheme(activity))
+            .setTitle(title)
+            .setMessage(message)
+            .setCancelable(false)
+            .setNegativeButton("Avbryt", (dialog, which) -> execute(() -> call.resolve(payload())))
+            .setPositiveButton("Öppna Inställningar", (dialog, which) -> openSettings(call, action, true))
+            .show());
+    }
+
+    /**
+     * Opens Android's Settings for a parent (after the parent code in GameRun). Settings are
+     * otherwise locked, because they could turn the lock off.
+     */
+    @PluginMethod
+    public void openSettings(PluginCall call) {
+        if (getActivity() == null || waitingForSettings != null) {
+            call.reject("Inställningar är redan öppna.");
+            return;
+        }
+        openSettings(call, Settings.ACTION_SETTINGS, false);
+    }
+
+    private void openSettings(final PluginCall call, String action, boolean forThisApp) {
+        final Activity activity = getActivity();
+        final Intent intent = new Intent(action);
+        if (forThisApp && Settings.ACTION_USAGE_ACCESS_SETTINGS.equals(action)) {
+            // Opens GameRun's own switch where the phone supports it.
+            intent.setData(Uri.parse("package:" + getContext().getPackageName()));
+            if (intent.resolveActivity(getContext().getPackageManager()) == null) intent.setData(null);
+        }
+        Set<String> packages = new HashSet<>();
+        packages.add("com.android.settings");
+        List<ResolveInfo> handlers = getContext().getPackageManager().queryIntentActivities(intent, 0);
+        for (ResolveInfo info : handlers) {
+            if (info.activityInfo != null) packages.add(info.activityInfo.packageName);
+        }
+        state.allowTemporarily(packages, System.currentTimeMillis() + SETTINGS_PASS_MS);
+        waitingForSettings = call;
+        activity.runOnUiThread(() -> {
+            try {
+                activity.startActivity(intent);
+            } catch (ActivityNotFoundException | SecurityException e) {
+                waitingForSettings = null;
+                state.endTemporaryAccess();
+                call.reject("Inställningar kunde inte öppnas.");
+            }
+        });
+    }
+
+    @Override
+    protected void handleOnResume() {
+        super.handleOnResume();
+        // Back in GameRun: Settings lock again, and the waiting call gets the new state.
+        if (state != null) state.endTemporaryAccess();
+        final PluginCall call = waitingForSettings;
+        waitingForSettings = null;
+        if (call != null) execute(() -> call.resolve(payload()));
+        GameRunBlockerService.refresh();
+    }
+
+    // MARK: - App choices and lock mode
+
+    @PluginMethod
+    public void selectApps(PluginCall call) {
+        pick(call, "Appar som spärras", "Används i läget Valda appar.", state.blocked(), chosen -> state.saveBlocked(chosen));
+    }
+
+    @PluginMethod
+    public void selectAllowedApps(PluginCall call) {
+        pick(call, "Alltid tillåtna",
+            "GameRun, hemskärmen, telefonsamtal och tangentbordet fungerar alltid. Välj vilka appar som också alltid ska fungera, till exempel Meddelanden.",
+            state.allowed(), chosen -> state.saveAllowed(chosen));
+    }
+
+    @PluginMethod
+    public void selectLimitApps(PluginCall call) {
+        final String id = call.getString("limitId");
+        if (id == null || id.isEmpty() || id.length() > 64) {
+            call.reject("Okänd appgräns.");
+            return;
+        }
+        String name = call.getString("name", "Appgräns");
+        Set<String> initial = state.limitSelections().get(id);
+        pick(call, name, "Välj de appar som gränsen ska gälla. All användning i dag räknas, från midnatt.",
+            initial == null ? new HashSet<String>() : initial, chosen -> state.saveLimitSelection(id, chosen));
+    }
+
+    @PluginMethod
+    public void setLockMode(PluginCall call) {
+        if (!canChangeLock(call)) return;
+        String mode = call.getString("mode");
+        if (!LockRules.MODE_ALL.equals(mode) && !LockRules.MODE_SELECTED.equals(mode)) {
+            call.reject("Okänt låsläge.");
+            return;
+        }
+        state.setLockMode(mode);
+        GameRunBlockerService.refresh();
+        call.resolve(payload());
+    }
+
+    private void pick(final PluginCall call, String title, String note, Set<String> initial, final Save save) {
+        if (!canChangeLock(call)) return;
+        Activity activity = getActivity();
+        if (activity == null || pickerOpen) {
+            call.reject("Appväljaren är redan öppen.");
+            return;
+        }
+        pickerOpen = true;
+        AppPicker.show(activity, title, note, initial, chosen -> execute(() -> {
+            pickerOpen = false;
+            if (chosen != null) {
+                save.apply(chosen);
+                GameRunBlockerService.refresh();
+            }
+            call.resolve(payload());
+        }));
+    }
+
+    // MARK: - Skärmfri tid (downtime)
+
+    /** Replaces all downtime rules. options.json = [{ weekdays: [1–7], start: minutes, end: minutes }]. */
+    @PluginMethod
+    public void setDowntime(PluginCall call) {
+        if (!approved(call)) return;
+        String json = call.getString("json");
+        if (ScreenTimeState.parseDowntimes(json) == null) {
+            call.reject("Ogiltigt schema för skärmfri tid.");
+            return;
+        }
+        state.saveDowntimes(json);
+        state.reconcile(System.currentTimeMillis());
+        GameRunBlockerService.refresh();
+        call.resolve(payload());
+    }
+
+    // MARK: - Appgränser (daily limits)
+
+    /** Replaces all limits. options.json = [{ id, minutes }]. Apps for each limit are chosen with selectLimitApps. */
+    @PluginMethod
+    public void setLimits(PluginCall call) {
+        if (!approved(call)) return;
+        String json = call.getString("json");
+        List<LockRules.Limit> limits = ScreenTimeState.parseLimits(json);
+        if (limits == null) {
+            call.reject("Ogiltiga appgränser.");
+            return;
+        }
+        state.saveLimits(json, limits);
+        GameRunBlockerService.refresh();
+        call.resolve(payload());
+    }
+
+    // MARK: - Unlock with earned time
+
+    @PluginMethod
+    public void activate(PluginCall call) {
+        String id = call.getString("sessionId");
+        // Millisecond timestamps arrive as Long, which PluginCall.getDouble does not read.
+        Object raw = call.getData().opt("expiresAt");
+        double ms = raw instanceof Number ? ((Number) raw).doubleValue() : Double.NaN;
+        if (!authorized() || !state.isConfigured() || !ScreenTimeState.isUuid(id) || Double.isNaN(ms) || Double.isInfinite(ms)) {
+            call.reject("Godkänn skärmtid och välj appar först.");
+            return;
+        }
+        long now = System.currentTimeMillis();
+        long end = (long) ms;
+        if (end <= now || end - now > ScreenTimeState.MAX_UNLOCK_MS) {
+            state.reconcile(now);
+            call.reject("Tidsfönstret har löpt ut.");
+            return;
+        }
+        List<LockRules.Downtime> downtimes = state.downtimes();
+        if (LockRules.downtimeEnd(downtimes, now) != null) {
+            state.reconcile(now);
+            call.reject("Skärmfri tid pågår.");
+            return;
+        }
+        Long next = LockRules.nextDowntimeStart(downtimes, now);
+        if (next != null && next < end - 5_000) {
+            call.reject("Upplåsningen skulle gå in i skärmfri tid.");
+            return;
+        }
+        if (state.unlocked(now) && !id.equals(state.sessionId())) {
+            call.reject("Ett tidsfönster är redan aktivt.");
+            return;
+        }
+        // The blocker service locks again by itself at `end`, also when GameRun is closed.
+        state.startWindow(id, end);
+        GameRunBlockerService.refresh();
+        call.resolve(payload());
+    }
+}

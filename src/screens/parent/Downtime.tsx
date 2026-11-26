@@ -13,7 +13,7 @@ import { DAY_KEYS, DAY_LABELS, MIN_DOWNTIME_MINUTES, clockToMinutes, downtimeLen
 const genitive = (name: string) => (/[sxz]$/i.test(name) ? name : `${name}s`);
 
 /**
- * Skärmfri tid for one child (?childId=): a daily period when the child's iPhone is locked
+ * Skärmfri tid for one child (?childId=): a daily period when the child's phone is locked
  * except always-allowed apps, and earned time cannot be used. Enforced on the phone by
  * DeviceActivity and on the server by redeem_screen_time.
  */
@@ -79,7 +79,7 @@ export default function Downtime() {
     back();
   };
 
-  const phone = childName ? `${genitive(childName)} iPhone` : "barnets iPhone";
+  const phone = childName ? `${genitive(childName)} telefon` : "barnets telefon";
 
   return (
     <AppScreen nav={false} back={{ label: childName || "Tillbaka", onClick: back }} title="Skärmfri tid">

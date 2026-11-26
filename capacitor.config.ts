@@ -1,7 +1,7 @@
 import type { CapacitorConfig } from "@capacitor/cli";
 
-// The app is bundled inside the iPhone app (no web address).
-// Build it with `npm run build:native` before `npx cap sync ios` (or run `npm run ios`).
+// The app is bundled inside the iPhone and Android apps (no web address).
+// Build with `npm run ios` on a Mac, or `npm run android` (after `npx cap add android` once).
 const config: CapacitorConfig = {
   appId: "com.axel.gamerun",
   appName: "GameRun",

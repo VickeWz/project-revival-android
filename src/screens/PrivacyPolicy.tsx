@@ -11,10 +11,11 @@ export default function PrivacyPolicy() {
       icon: <Database className="w-5 h-5" />,
       title: "Uppgifter som används",
       content: [
-        "Steg, distans och aktivitetsminuter från Hälsa och rörelsesensorn",
+        "Steg, distans och aktivitetsminuter från Hälsa (iPhone) eller Health Connect (Android) och rörelsesensorn",
         "E-postadress och namn för ditt konto",
         "Skärmtidssaldo och sparad aktivitet",
         "Kopplingar mellan föräldrar och barn",
+        "På Android: vilken app som är öppen och hur länge appar har använts i dag, för låset och appgränserna. Det stannar på telefonen.",
       ],
     },
     {
@@ -44,7 +45,7 @@ export default function PrivacyPolicy() {
         "Se ditt konto och din sparade aktivitet i appen",
         "",
         "",
-        "Hantera åtkomst till Hälsa i iPhones inställningar",
+        "Hantera åtkomst till Hälsa i iPhones inställningar eller till Health Connect på Android",
       ],
     },
     {

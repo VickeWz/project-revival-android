@@ -15,6 +15,7 @@ import { MINUTES_PER_CORRECT } from "@/lib/tasks/rewards";
 import { supabase } from "@/integrations/supabase/client";
 import { format } from "date-fns";
 import { toast } from "sonner";
+import { healthAccessHint, healthAppName } from "@/lib/platform";
 
 /**
  * Hem, top to bottom: today's steps and the minutes they have earned, "how much time do I have?"
@@ -25,7 +26,7 @@ export default function ChildDashboard() {
   const { dailyStepGoal } = useActivityGoal();
   const [healthData, setHealthData] = useState<HealthData | null>(null);
   const [earnedToday, setEarnedToday] = useState<number | null>(null);
-  const [status, setStatus] = useState(healthKitService.isAvailable() ? "Hämtar från Hälsa…" : "Steg visas i iPhone-appen.");
+  const [status, setStatus] = useState(healthKitService.isAvailable() ? `Hämtar från ${healthAppName()}…` : "Steg visas i GameRun-appen på telefonen.");
   const [retry, setRetry] = useState(0);
   const isChild = profile?.role === "child";
 
@@ -57,10 +58,10 @@ export default function ChildDashboard() {
       if (claim.earnedMinutes > 0) toast.success(`+${claim.earnedMinutes} min skärmtid från dina steg`);
     };
 
-    setStatus("Hämtar från Hälsa…");
+    setStatus(`Hämtar från ${healthAppName()}…`);
     void healthKitService.requestAuthorization().then((granted) => {
       if (cancelled) return;
-      if (!granted) { setStatus("Tillåt åtkomst till Hälsa i iPhones inställningar."); return; }
+      if (!granted) { setStatus(healthAccessHint()); return; }
       if (isChild && profile) {
         void claimYesterdayOnce(profile.id, (start, end) => healthKitService.getStepsBetween(start, end))
           .then((claim) => { if (claim?.earnedMinutes && !cancelled) toast.success(`+${claim.earnedMinutes} min från gårdagens steg`); })
@@ -75,7 +76,7 @@ export default function ChildDashboard() {
           if (cancelled) return;
           const day = readingDay;
           setHealthData(data);
-          setStatus("Synkat med Hälsa");
+          setStatus(`Synkat med ${healthAppName()}`);
           if (share) void share(data.steps, day).catch(() => {
             if (!cancelled) setStatus("Stegen visas här, men kunde inte delas. Försöker igen…");
           });
@@ -84,10 +85,10 @@ export default function ChildDashboard() {
             if (!cancelled) setStatus("Stegen visas här, men skärmtiden kunde inte sparas. Försöker igen…");
           });
         },
-        () => setStatus("Kunde inte synka med Hälsa. Försöker igen…"),
+        () => setStatus(`Kunde inte synka med ${healthAppName()}. Försöker igen…`),
         1000,
       );
-    }).catch(() => { if (!cancelled) setStatus("Kunde inte hämta från Hälsa."); });
+    }).catch(() => { if (!cancelled) setStatus(`Kunde inte hämta från ${healthAppName()}.`); });
     return () => { cancelled = true; stop(); };
   }, [retry, profile?.id, isChild]);
 

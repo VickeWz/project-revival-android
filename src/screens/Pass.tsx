@@ -19,6 +19,7 @@ import { TaskSession } from "@/components/tasks/TaskSession";
 import { loadTaskMinutesToday } from "@/lib/tasks/rewards";
 import type { Level, Subject } from "@/lib/tasks/questions";
 import { format } from "date-fns";
+import { healthAppName } from "@/lib/platform";
 
 /** The two ways to earn screen time. Hem links straight to either with ?del=. */
 type EarnPart = "rorelse" | "uppgifter";
@@ -168,7 +169,7 @@ export default function Pass() {
         const granted = await healthKitService.requestAuthorization();
         setHasPermission(granted);
         if (!granted) {
-          toast.error("Tillåt åtkomst till Hälsa för att starta.");
+          toast.error(`Tillåt åtkomst till ${healthAppName()} för att starta.`);
           return;
         }
       }
@@ -302,7 +303,7 @@ export default function Pass() {
             </div>
           </dl>
 
-          {syncError && <p role="status" className="mt-4 text-center text-sm text-destructive">Kunde inte synka med Hälsa. Försöker igen…</p>}
+          {syncError && <p role="status" className="mt-4 text-center text-sm text-destructive">Kunde inte synka med {healthAppName()}. Försöker igen…</p>}
 
           <div className="mt-auto pt-8 bottom-bar-safe">
             <Button
@@ -314,7 +315,7 @@ export default function Pass() {
               <Square className="h-5 w-5" />
               {saving ? "Sparar…" : "Avsluta pass"}
             </Button>
-            <p className="mt-3 text-center text-xs text-muted-foreground">Steg från Hälsa kan komma med lite fördröjning.</p>
+            <p className="mt-3 text-center text-xs text-muted-foreground">Steg från {healthAppName()} kan komma med lite fördröjning.</p>
           </div>
         </main>
       </div>
@@ -361,7 +362,7 @@ export default function Pass() {
           {hasPermission === false && (
             <p role="status" className="flex items-start gap-3 rounded-2xl border border-destructive/30 bg-destructive/10 p-4 text-sm text-foreground">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" aria-hidden="true" />
-              Pass kräver iPhone-appen och att GameRun får läsa steg i Hälsa.
+              Pass kräver GameRun-appen på telefonen och att GameRun får läsa steg i {healthAppName()}.
             </p>
           )}
 
