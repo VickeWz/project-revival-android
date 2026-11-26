@@ -1,3 +1,7 @@
+ext {
+    androidxAppCompatVersion = project.hasProperty('androidxAppCompatVersion') ? rootProject.ext.androidxAppCompatVersion : '1.7.1'
+}
+
 buildscript {
     repositories {
         google()
@@ -38,4 +42,6 @@ repositories {
 
 dependencies {
     implementation project(':capacitor-android')
+    // Plugin.getActivity() returns an AppCompatActivity.
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
 }
