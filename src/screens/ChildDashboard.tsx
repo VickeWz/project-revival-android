@@ -16,6 +16,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { format } from "date-fns";
 import { toast } from "sonner";
 import { healthAccessHint, healthAppName } from "@/lib/platform";
+import { formatLockDate } from "@/lib/lock-screen";
 
 /**
  * Hem, top to bottom: today's steps and the minutes they have earned, "how much time do I have?"
@@ -95,10 +96,10 @@ export default function ChildDashboard() {
   const progress = healthData ? Math.min(100, healthData.steps / dailyStepGoal * 100) : 0;
 
   return (
-    <AppScreen title={`Hej${profile?.display_name ? ` ${profile.display_name}` : ""}! 👋`}>
+    <AppScreen eyebrow={formatLockDate(new Date())} title={`Hej${profile?.display_name ? ` ${profile.display_name}` : ""}! 👋`}>
       <section aria-labelledby="today-heading" className="space-y-3">
         <h2 id="today-heading" className="font-display text-lg font-semibold">Idag</h2>
-        <div className="flex items-center gap-4 rounded-3xl border border-border bg-card p-4">
+        <div className="flex items-center gap-4 rounded-[28px] border border-white/[0.06] bg-card p-4">
           <ActivityRing progress={progress} size={84} strokeWidth={9}>
             <span className="text-sm font-bold tabular-nums">{Math.round(progress)}%</span>
           </ActivityRing>
@@ -146,7 +147,7 @@ function EarnTile({ to, icon: Icon, title, text }: {
   return (
     <Link
       to={to}
-      className="flex min-h-[132px] flex-col justify-between rounded-3xl border border-reward/30 bg-reward/10 p-4 transition-colors active:scale-[0.98]"
+      className="flex min-h-[132px] flex-col justify-between rounded-[28px] border border-reward/20 bg-reward/[0.08] p-4 transition active:scale-[0.98]"
     >
       <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-reward text-reward-foreground">
         <Icon className="h-5 w-5" />

@@ -68,7 +68,7 @@ export function MinutePicker({
               disabled={disabled}
               onClick={() => onChange(minutes)}
               className={cn(
-                "h-11 flex-1 rounded-xl text-sm font-semibold transition-colors disabled:opacity-40",
+                "h-11 flex-1 rounded-full text-sm font-semibold transition active:scale-[0.97] disabled:opacity-40",
                 value === minutes ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground",
               )}
             >

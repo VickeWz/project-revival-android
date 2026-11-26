@@ -6,7 +6,13 @@ const config: CapacitorConfig = {
   appId: "com.axel.gamerun",
   appName: "GameRun",
   webDir: "native-dist",
+  // Same near-black as --background, so the app never flashes white while it starts.
+  backgroundColor: "#05070c",
   ios: { contentInset: "never" },
+  plugins: {
+    // Android: draw edge to edge with light status and navigation bar icons on the dark app.
+    SystemBars: { style: "DARK", initialViewportFitValueHint: "cover" },
+  },
 };
 
 export default config;

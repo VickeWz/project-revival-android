@@ -76,27 +76,30 @@
   --color-sidebar-ring: var(--sidebar-ring);
   --font-display: "Space Grotesk", sans-serif;
   --font-body: "Nunito", sans-serif;
+  /* The phone's own typeface (Roboto on Android, SF on iPhone) for the lock screen's clock and widgets. */
+  --font-clock: system-ui, -apple-system, "Roboto", "Segoe UI", sans-serif;
 }
 
 :root {
-  --background: hsl(220 20% 2%);
+  /* Near-black with a hint of blue; cards sit one step lighter (Material-style tonal surfaces). */
+  --background: hsl(223 41% 3%);
   --foreground: hsl(0 0% 100%);
-  --card: hsl(220 15% 6%);
+  --card: hsl(222 18% 7.5%);
   --card-foreground: hsl(0 0% 100%);
-  --popover: hsl(220 15% 6%);
+  --popover: hsl(222 18% 7.5%);
   --popover-foreground: hsl(0 0% 100%);
   --primary: hsl(200 100% 50%);
   --primary-foreground: hsl(220 20% 2%);
   --secondary: hsl(210 100% 60%);
   --secondary-foreground: hsl(0 0% 100%);
-  --muted: hsl(220 15% 12%);
-  --muted-foreground: hsl(220 10% 55%);
+  --muted: hsl(222 14% 12%);
+  --muted-foreground: hsl(220 10% 62%);
   --accent: hsl(200 100% 50%);
   --accent-foreground: hsl(220 20% 2%);
   --destructive: hsl(0 84% 60%);
   --destructive-foreground: hsl(0 0% 100%);
-  --border: hsl(220 15% 18%);
-  --input: hsl(220 15% 18%);
+  --border: hsl(222 14% 15%);
+  --input: hsl(222 14% 18%);
   --ring: hsl(200 100% 50%);
   /* Earning colour: everything you earn (passes, tasks, +minutes) is green; your balance is blue. */
   --reward: hsl(152 76% 48%);
@@ -112,7 +115,7 @@
   --gradient-glass: linear-gradient(135deg, rgba(0,10,30,0.9) 0%, rgba(0,20,50,0.7) 100%);
   --gradient-glow: linear-gradient(135deg, hsl(200 100% 50% / 0.2) 0%, hsl(210 100% 60% / 0.1) 100%);
   --shadow-soft: 0 4px 20px -4px hsl(200 100% 50% / 0.2);
-  --shadow-glow-primary: 0 0 30px -5px hsl(200 100% 50% / 0.6);
+  --shadow-glow-primary: 0 10px 30px -14px hsl(200 100% 50% / 0.7);
   --shadow-glow-secondary: 0 0 30px -5px hsl(210 100% 60% / 0.5);
   --shadow-card: 0 8px 32px -12px hsl(200 100% 50% / 0.15);
   --shadow-neon: 0 0 20px hsl(200 100% 50% / 0.4), 0 0 40px hsl(200 100% 50% / 0.2), 0 0 60px hsl(200 100% 50% / 0.1);
@@ -144,6 +147,51 @@
   button:not(:disabled), [role="button"]:not(:disabled) {
     cursor: pointer;
   }
+  /* Feel like an app, not a web page: no grey tap boxes (Android WebView) and no text selection
+     or callouts when holding a button, link or tab. Inputs stay selectable. */
+  html {
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+  }
+  button, a, [role="button"], [role="radio"], [role="tab"], nav, label {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+}
+
+/* Lock screen: the "slide to unlock" shine and the slowly moving wallpaper. */
+@utility lock-shimmer {
+    background: linear-gradient(90deg, rgb(255 255 255 / 0.5) 0%, rgb(255 255 255 / 0.5) 40%, #fff 50%, rgb(255 255 255 / 0.5) 60%, rgb(255 255 255 / 0.5) 100%);
+    background-size: 250% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    animation: lock-shimmer 2.8s linear infinite;
+}
+
+@utility lock-drift {
+    animation: lock-drift 18s ease-in-out infinite alternate;
+    will-change: transform;
+}
+
+@utility lock-drift-slow {
+    animation: lock-drift 26s ease-in-out infinite alternate-reverse;
+    will-change: transform;
+}
+
+@keyframes lock-shimmer {
+    from { background-position: 100% 0; }
+    to { background-position: 0% 0; }
+}
+
+@keyframes lock-drift {
+    from { transform: translate3d(0, 0, 0) scale(1); }
+    to { transform: translate3d(6%, 4%, 0) scale(1.08); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .lock-shimmer, .lock-drift, .lock-drift-slow { animation: none; }
 }
 
 @utility gradient-activity {

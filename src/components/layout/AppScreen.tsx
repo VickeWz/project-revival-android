@@ -5,6 +5,8 @@ import { cn } from "@/lib/utils";
 
 interface AppScreenProps {
   title: ReactNode;
+  /** Small line above the title, e.g. today's date on Hem. */
+  eyebrow?: ReactNode;
   /** Optional control on the right of the title, e.g. an icon button. */
   action?: ReactNode;
   /** Optional back link shown above the title on pushed screens. */
@@ -20,7 +22,7 @@ interface AppScreenProps {
  * column, and (for the child) the bottom navigation above the home indicator.
  * Use it for every screen so width, spacing and safe areas stay identical.
  */
-export function AppScreen({ title, action, back, nav = true, children, className }: AppScreenProps) {
+export function AppScreen({ title, eyebrow, action, back, nav = true, children, className }: AppScreenProps) {
   return (
     <div className="min-h-screen bg-background">
       <header className={cn("mx-auto max-w-lg px-5 pb-5", back ? "safe-top pt-2" : "header-safe")}>
@@ -34,8 +36,9 @@ export function AppScreen({ title, action, back, nav = true, children, className
             {back.label}
           </button>
         )}
+        {eyebrow && <p className="text-sm font-semibold text-muted-foreground">{eyebrow}</p>}
         <div className="flex items-center justify-between gap-3">
-          <h1 className="min-w-0 font-display text-[1.75rem] font-bold leading-tight text-foreground">{title}</h1>
+          <h1 className="min-w-0 font-display text-[2rem] font-bold leading-tight tracking-[-0.02em] text-foreground">{title}</h1>
           {action}
         </div>
       </header>

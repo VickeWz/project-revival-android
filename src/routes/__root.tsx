@@ -15,6 +15,8 @@ import appCss from "../styles.css?url";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider } from "@/hooks/useAuth";
+import { ScreenTimeProvider } from "@/hooks/useScreenTime";
+import { LockScreen } from "@/components/lock/LockScreen";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 
 function NotFoundComponent() {
@@ -88,7 +90,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { title: "GameRun – Rörelse blir skärmtid" },
       { name: "description", content: "GameRun – Rörelse blir skärmtid i GameRun. Följ verklig aktivitet och skärmtid från steg." },
       { name: "author", content: "GameRun" },
-      { name: "theme-color", content: "#000000" },
+      { name: "theme-color", content: "#05070c" },
       { name: "mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-status-bar-style", content: "black-translucent" },
@@ -190,11 +192,15 @@ function RootComponent() {
       <TooltipProvider>
         <Toaster position="top-center" mobileOffset={{ top: "calc(var(--safe-area-inset-top, env(safe-area-inset-top)) + 0.5rem)" }} />
         <AuthProvider>
-          {/* Respect the iPhone "Reduce Motion" setting for every framer-motion animation. */}
-          <MotionConfig reducedMotion="user">
-            {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-            <Outlet />
-          </MotionConfig>
+          {/* The child's balance and phone lock, shared by Hem and the lock screen. */}
+          <ScreenTimeProvider>
+            {/* Respect the phone's "Reduce Motion" setting for every framer-motion animation. */}
+            <MotionConfig reducedMotion="user">
+              {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
+              <Outlet />
+              <LockScreen />
+            </MotionConfig>
+          </ScreenTimeProvider>
         </AuthProvider>
       </TooltipProvider>
     </QueryClientProvider>

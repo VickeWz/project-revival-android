@@ -1,0 +1,197 @@
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { useAuth } from "@/hooks/useAuth";
+import { useDeviceRules, type LimitInfo } from "@/hooks/useDeviceRules";
+import { supabase } from "@/integrations/supabase/client";
+import { minutesUntil } from "@/lib/device-rules";
+import { phoneLocked } from "@/lib/lock-screen";
+import { remainingSeconds } from "@/lib/screen-time";
+import { activateTime, currentSession, screenTimeAvailable, screenTimePlugin, type ScreenTimeStatus } from "@/services/screenTime";
+
+export const MAX_ACTIVATION = 180;
+
+export interface ScreenTimeState {
+  /** The screen-time plugin exists (GameRun app on iPhone or Android). */
+  available: boolean;
+  balance: number | null;
+  status: ScreenTimeStatus | null;
+  setStatus: (status: ScreenTimeStatus) => void;
+  now: number;
+  /** Seconds left of the running unlock window, 0 when the phone is locked. */
+  active: number;
+  /** Start of the next downtime in ms, 0 when there is none. */
+  nextDowntime: number;
+  untilDowntime: number;
+  /** Most minutes that can be unlocked now (balance, 180 and the next downtime). */
+  maxMinutes: number;
+  /** Minutes of an unlock the server already reserved but the phone has not applied. */
+  pendingMinutes: number | null;
+  busy: boolean;
+  error: string;
+  limits: LimitInfo[];
+  syncError: string;
+  /** Runs a native or server call with busy/error handling; resolves true when it succeeded. */
+  perform: (action: () => Promise<void>) => Promise<boolean>;
+  /** Redeems minutes and unlocks the phone (retries a reserved unlock with its own minutes). */
+  activate: (minutes: number) => Promise<boolean>;
+  /** Plugin calls that leave GameRun for the phone's Settings; the lock screen skips that return. */
+  authorize: () => Promise<boolean>;
+  openSettings: () => Promise<boolean>;
+  lockScreenOpen: boolean;
+  closeLockScreen: () => void;
+}
+
+const ScreenTimeContext = createContext<ScreenTimeState | null>(null);
+
+/**
+ * One copy of the child's screen-time state for the whole app: the balance, the phone's lock status,
+ * unlocking, the parents' rules and when the lock screen shows. Hem's balance card and the lock
+ * screen both read it, so they never disagree or poll twice.
+ */
+export function ScreenTimeProvider({ children }: { children: ReactNode }) {
+  const { profile } = useAuth();
+  const isChild = profile?.role === "child";
+  const profileId = isChild ? profile?.id : undefined;
+  const available = screenTimeAvailable();
+  const [balance, setBalance] = useState<number | null>(null);
+  const [status, setStatus] = useState<ScreenTimeStatus | null>(null);
+  const [statusVersion, setStatusVersion] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [now, setNow] = useState(Date.now());
+  const [pendingMinutes, setPendingMinutes] = useState<number | null>(null);
+  const [lockScreenOpen, setLockScreenOpen] = useState(false);
+  const pending = useRef<{ id: string; minutes: number } | null>(null);
+  const busyRef = useRef(false);
+  const versionRef = useRef(0);
+  // The lock screen decides on the first phone status read after this version (0: app start).
+  const decideAfter = useRef<number | null>(0);
+  // Until when a return to GameRun comes from Settings that GameRun itself opened (ms).
+  const leavingUntil = useRef(0);
+
+  const active = status ? remainingSeconds(status.expiresAt, now) : 0;
+  // An unlock window may not reach into the next downtime (the server refuses it too).
+  const nextDowntime = status?.nextDowntimeAt ?? 0;
+  const untilDowntime = nextDowntime > 0 ? minutesUntil(nextDowntime, now) : Infinity;
+  const maxMinutes = Math.min(MAX_ACTIVATION, balance ?? 0, untilDowntime);
+  const { limits, syncError } = useDeviceRules(profileId, status, setStatus);
+
+  useEffect(() => {
+    if (!profileId) return;
+    let cancelled = false;
+    let refreshing = false;
+    const refresh = async () => {
+      if (refreshing || document.visibilityState === "hidden") return;
+      refreshing = true;
+      try {
+        // The phone's own status first: it is instant and decides whether the lock screen shows.
+        const native = available ? await screenTimePlugin.status() : null;
+        if (cancelled) return;
+        if (native) {
+          setStatus(native);
+          versionRef.current += 1;
+          setStatusVersion(versionRef.current);
+        }
+        const { data, error: balanceError } = await supabase.from("screen_time_balance")
+          .select("minutes_remaining").eq("user_id", profileId).maybeSingle();
+        if (balanceError) throw balanceError;
+        if (!cancelled) setBalance(data?.minutes_remaining ?? 0);
+        if (native) {
+          const session = await currentSession(profileId);
+          if (session && session.device_id === native.deviceId && session.id !== native.sessionId && !cancelled) {
+            pending.current = { id: session.id, minutes: session.minutes };
+            setPendingMinutes(session.minutes);
+            setError("Tiden är reserverad men telefonen är inte upplåst än. Försök igen för att slutföra.");
+          }
+        }
+      } catch (e) {
+        if (!cancelled) setError(e instanceof Error ? e.message : "Kunde inte läsa skärmtiden.");
+      } finally { refreshing = false; }
+    };
+    // Coming back to GameRun (also when the lock sends the child here from a locked app):
+    // show the lock screen again if the phone is still locked.
+    const onVisibility = () => {
+      if (document.visibilityState !== "visible") return;
+      if (busyRef.current || Date.now() < leavingUntil.current) leavingUntil.current = 0;
+      else decideAfter.current = versionRef.current;
+      void refresh();
+    };
+    void refresh();
+    const interval = setInterval(() => { setNow(Date.now()); void refresh(); }, 3000);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [profileId, available]);
+
+  useEffect(() => {
+    if (decideAfter.current === null || statusVersion <= decideAfter.current) return;
+    decideAfter.current = null;
+    if (phoneLocked(status)) setLockScreenOpen(true);
+  }, [statusVersion, status]);
+
+  // Close it if the lock is turned off meanwhile (an unlock closes it itself, after its animation).
+  useEffect(() => {
+    if (lockScreenOpen && status && !phoneLocked(status) && active === 0) setLockScreenOpen(false);
+  }, [lockScreenOpen, status, active]);
+
+  const perform = async (action: () => Promise<void>) => {
+    if (busyRef.current) return false;
+    busyRef.current = true;
+    setBusy(true); setError("");
+    try { await action(); return true; }
+    catch (e) { setError(e instanceof Error ? e.message : "Kunde inte ändra skärmtiden."); return false; }
+    finally { busyRef.current = false; setBusy(false); }
+  };
+
+  const activate = (minutes: number) => perform(async () => {
+    const request = pending.current ?? { id: crypto.randomUUID(), minutes };
+    pending.current = request;
+    setPendingMinutes(request.minutes);
+    const session = await activateTime(request.id, request.minutes);
+    setBalance(session.balance_after);
+    setStatus(await screenTimePlugin.status());
+    pending.current = null;
+    setPendingMinutes(null);
+    setNow(Date.now());
+  });
+
+  const leaveFor = (call: () => Promise<ScreenTimeStatus>) => perform(async () => {
+    leavingUntil.current = Date.now() + 10 * 60_000;
+    setStatus(await call());
+  });
+
+  const value: ScreenTimeState = {
+    available,
+    balance,
+    status,
+    setStatus,
+    now,
+    active,
+    nextDowntime,
+    untilDowntime,
+    maxMinutes,
+    pendingMinutes,
+    busy,
+    error,
+    limits,
+    syncError,
+    perform,
+    activate,
+    authorize: () => leaveFor(() => screenTimePlugin.authorize()),
+    openSettings: () => leaveFor(() => screenTimePlugin.openSettings()),
+    lockScreenOpen: lockScreenOpen && isChild,
+    closeLockScreen: () => setLockScreenOpen(false),
+  };
+
+  return <ScreenTimeContext.Provider value={value}>{children}</ScreenTimeContext.Provider>;
+}
+
+export function useScreenTime(): ScreenTimeState {
+  const value = useContext(ScreenTimeContext);
+  if (!value) throw new Error("useScreenTime must be used inside ScreenTimeProvider");
+  return value;
+}

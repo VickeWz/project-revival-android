@@ -10,15 +10,16 @@ const navItems = [
   { to: "/profile", icon: User, label: "Profil", also: ["/settings"] },
 ];
 
+/** Material 3-style navigation bar: a tonal surface with a pill behind the active tab's icon. */
 export const BottomNav = () => {
   const { pathname } = useLocation();
 
   return (
     <nav
       aria-label="Huvudmeny"
-      className="fixed inset-x-0 bottom-0 z-50 border-t border-border/60 bg-background/90 backdrop-blur-xl safe-bottom"
+      className="fixed inset-x-0 bottom-0 z-50 border-t border-white/[0.05] bg-card/85 backdrop-blur-xl safe-bottom"
     >
-      <ul className="mx-auto grid max-w-lg grid-cols-3">
+      <ul className="mx-auto grid max-w-lg grid-cols-3 px-2">
         {navItems.map(({ to, icon: Icon, label, also }) => {
           const isActive = [to, ...also].some((path) => pathname === path || pathname.startsWith(`${path}/`));
           return (
@@ -27,19 +28,19 @@ export const BottomNav = () => {
                 to={to}
                 aria-current={isActive ? "page" : undefined}
                 className={cn(
-                  "flex min-h-[60px] flex-col items-center justify-center gap-1 pt-2 pb-1.5 text-muted-foreground transition-colors",
-                  isActive && "text-primary",
+                  "group flex min-h-[72px] flex-col items-center justify-center gap-1 pb-2 pt-3 text-muted-foreground transition-colors",
+                  isActive && "text-foreground",
                 )}
               >
                 <span
                   className={cn(
-                    "flex h-8 w-14 items-center justify-center rounded-full transition-colors",
-                    isActive && "bg-primary/15",
+                    "flex h-8 w-16 items-center justify-center rounded-full transition-all duration-200 group-active:scale-95",
+                    isActive ? "bg-primary/20 text-primary" : "group-active:bg-white/[0.06]",
                   )}
                 >
-                  <Icon className="h-6 w-6" aria-hidden="true" />
+                  <Icon className="h-6 w-6" strokeWidth={isActive ? 2.4 : 2} aria-hidden="true" />
                 </span>
-                <span className="text-xs font-semibold">{label}</span>
+                <span className={cn("text-xs", isActive ? "font-bold" : "font-semibold")}>{label}</span>
               </Link>
             </li>
           );
