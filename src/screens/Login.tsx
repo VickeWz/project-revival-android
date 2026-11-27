@@ -6,6 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Users, User, ArrowLeft, Zap } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
+import { signInErrorMessage } from "@/lib/auth-errors";
 import { supabase } from "@/integrations/supabase/client";
 
 type UserType = 'parent' | 'child' | null;
@@ -44,9 +45,11 @@ export default function Login() {
 
     try {
       if (authMode === 'signin') {
-        const { error } = await signIn(email, password);
+        const { error } = await signIn(email.trim(), password);
         if (error) {
-          toast.error("Kunde inte slutföra begäran. Kontrollera uppgifterna och försök igen.");
+          // Say why (wrong password, unconfirmed email, no internet); the details also go to the log.
+          console.error("Inloggningen misslyckades:", error);
+          toast.error(signInErrorMessage(error));
           setIsLoading(false);
         } else {
           setIsLoading(false);
