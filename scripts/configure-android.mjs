@@ -40,5 +40,28 @@ if (xml !== before) {
   console.log(`AndroidManifest.xml: ${removals.length} hälsobehörigheter som GameRun inte använder är borttagna.`);
 }
 
+// The app is always dark. Capacitor's theme follows the phone (DayNight), so with the phone in light
+// mode the window behind the status and navigation bars is white. Capacitor shows that window there
+// when it pads the app away from the bars (WebView older than 140), and the bars' icons are light.
+const styles = resolve('android/app/src/main/res/values/styles.xml');
+if (existsSync(styles)) {
+  let theme = readFileSync(styles, 'utf8');
+  const original = theme;
+  theme = theme.replace('<style name="AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar">', '<style name="AppTheme.NoActionBar" parent="Theme.AppCompat.NoActionBar">');
+  if (!theme.includes('xmlns:tools=')) theme = theme.replace('<resources>', '<resources xmlns:tools="http://schemas.android.com/tools">');
+  if (!theme.includes('android:windowBackground')) {
+    theme = theme.replace(
+      /(<style name="AppTheme\.NoActionBar"[^>]*>[\s\S]*?)(\s*<\/style>)/,
+      '$1\n        <!-- GameRun: same near-black as the app, never white behind the system bars. -->' +
+        '\n        <item name="android:windowBackground">#FF05070C</item>' +
+        '\n        <item name="android:enforceNavigationBarContrast" tools:targetApi="q">false</item>$2',
+    );
+  }
+  if (theme !== original) {
+    writeFileSync(styles, theme);
+    console.log('styles.xml: mörkt tema och mörk bakgrund bakom status- och navigeringsfältet.');
+  }
+}
+
 console.log('Android är klart att bygga. Öppna projektet med: npx cap open android');
 console.log('Skärmtidslåset och Health Connect slås på i appen. Se docs/android.md.');

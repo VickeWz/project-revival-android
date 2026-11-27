@@ -101,6 +101,7 @@ Om knappen för GameRun skärmtidslås är grå eller säger **Begränsad instä
 | Appgränserna låser aldrig | Kontrollera att GameRun är påslagen under Användningsåtkomst. |
 | Inga steg | Öppna Health Connect → Appbehörigheter → GameRun och tillåt Steg. Kontrollera att någon app skickar steg till Health Connect. |
 | Telefonen syns inte i Android Studio | Byt USB-kabel, godkänn USB-felsökning på telefonen och välj Filöverföring i USB-läget. |
+| Vita fält upptill och nedtill i appen | Kör `npm run android` igen. Skriptet gör appens tema mörkt, så fälten blir mörka även när telefonen har ljust läge. |
 
 ---
 
