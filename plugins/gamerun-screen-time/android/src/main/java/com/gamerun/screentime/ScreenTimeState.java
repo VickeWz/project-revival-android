@@ -24,6 +24,7 @@ final class ScreenTimeState {
     /** The longest unlock window the server hands out (180 minutes), plus clock slack. */
     static final long MAX_UNLOCK_MS = (180L * 60 + 5) * 1000;
     private static final String PREFS = "gamerun.screentime";
+    private static final Pattern PACKAGE_PATTERN = Pattern.compile("^[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+$");
     private static final Pattern UUID_PATTERN =
         Pattern.compile("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$");
 
@@ -188,7 +189,7 @@ final class ScreenTimeState {
         return limits == null ? new ArrayList<LockRules.Limit>() : limits;
     }
 
-    /** Parses [{ id, minutes }]. Null when anything is invalid. */
+    /** Parses [{ id, minutes, apps? }] (apps: package names a parent picked). Null when anything is invalid. */
     static List<LockRules.Limit> parseLimits(String json) {
         if (json == null || json.isEmpty()) return null;
         try {
@@ -197,7 +198,18 @@ final class ScreenTimeState {
             List<LockRules.Limit> limits = new ArrayList<>();
             for (int i = 0; i < array.length(); i++) {
                 JSONObject item = array.getJSONObject(i);
-                LockRules.Limit limit = new LockRules.Limit(item.getString("id"), item.getInt("minutes"));
+                Set<String> apps = null;
+                JSONArray picked = item.optJSONArray("apps");
+                if (picked != null) {
+                    if (picked.length() > 200) return null;
+                    apps = new HashSet<>();
+                    for (int j = 0; j < picked.length(); j++) {
+                        String pkg = picked.getString(j);
+                        if (pkg.length() > 255 || !PACKAGE_PATTERN.matcher(pkg).matches()) return null;
+                        apps.add(pkg);
+                    }
+                }
+                LockRules.Limit limit = new LockRules.Limit(item.getString("id"), item.getInt("minutes"), apps);
                 if (!limit.isValid()) return null;
                 limits.add(limit);
             }
@@ -213,6 +225,10 @@ final class ScreenTimeState {
         for (LockRules.Limit limit : limits) keep.add(limit.id);
         Map<String, Set<String>> selections = limitSelections();
         selections.keySet().retainAll(keep);
+        // Apps a parent picked in the parent app replace what was chosen on the phone.
+        for (LockRules.Limit limit : limits) {
+            if (limit.apps != null) selections.put(limit.id, new HashSet<>(limit.apps));
+        }
         prefs.edit().putString("limitsJson", json).putString("limitSelections", encodeSelections(selections)).commit();
     }
 

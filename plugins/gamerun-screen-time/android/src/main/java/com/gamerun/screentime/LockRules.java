@@ -52,10 +52,17 @@ final class LockRules {
     static final class Limit {
         final String id;
         final int minutes;
+        /** Package names a parent picked in the parent app, or null when the apps are chosen on the phone. */
+        final Set<String> apps;
 
         Limit(String id, int minutes) {
+            this(id, minutes, null);
+        }
+
+        Limit(String id, int minutes, Set<String> apps) {
             this.id = id;
             this.minutes = minutes;
+            this.apps = apps;
         }
 
         boolean isValid() {

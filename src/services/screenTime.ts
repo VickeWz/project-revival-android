@@ -41,6 +41,8 @@ interface ScreenTimePlugin {
   activate(options: { sessionId: string; expiresAt: number }): Promise<ScreenTimeStatus>;
   /** Android only: opens the phone's Settings, which the lock otherwise keeps closed. */
   openSettings(): Promise<ScreenTimeStatus>;
+  /** Android only: the home-screen apps (package name and name), for picking apps in the parent app. */
+  installedApps(): Promise<{ apps: { id: string; name: string }[] }>;
 }
 export const screenTimePlugin = registerPlugin<ScreenTimePlugin>('GameRunScreenTime');
 export const screenTimeAvailable = () =>

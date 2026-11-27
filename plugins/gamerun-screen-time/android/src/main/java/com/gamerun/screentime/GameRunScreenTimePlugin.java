@@ -236,6 +236,26 @@ public class GameRunScreenTimePlugin extends Plugin {
             initial == null ? new HashSet<String>() : initial, chosen -> state.saveLimitSelection(id, chosen));
     }
 
+    /**
+     * The apps on the phone (name and package), so a parent can pick apps for app limits in the
+     * parent app. Only home-screen apps, no icons or usage.
+     */
+    @PluginMethod
+    public void installedApps(PluginCall call) {
+        execute(() -> {
+            JSArray apps = new JSArray();
+            for (String[] app : AppPicker.names(getContext())) {
+                JSObject item = new JSObject();
+                item.put("id", app[0]);
+                item.put("name", app[1]);
+                apps.put(item);
+            }
+            JSObject result = new JSObject();
+            result.put("apps", apps);
+            call.resolve(result);
+        });
+    }
+
     @PluginMethod
     public void setLockMode(PluginCall call) {
         if (!canChangeLock(call)) return;

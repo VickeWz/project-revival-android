@@ -61,6 +61,24 @@ final class AppPicker {
         }, "GameRunAppPicker").start();
     }
 
+    /** Package name and name of every app on the home screen except GameRun, in the picker's order. */
+    static List<String[]> names(Context context) {
+        PackageManager pm = context.getPackageManager();
+        Intent launcher = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+        Map<String, String> byPackage = new LinkedHashMap<>();
+        for (ResolveInfo info : pm.queryIntentActivities(launcher, 0)) {
+            if (info.activityInfo == null) continue;
+            String pkg = info.activityInfo.packageName;
+            if (pkg.equals(context.getPackageName()) || byPackage.containsKey(pkg)) continue;
+            byPackage.put(pkg, String.valueOf(info.loadLabel(pm)));
+        }
+        List<String[]> apps = new ArrayList<>();
+        for (Map.Entry<String, String> entry : byPackage.entrySet()) apps.add(new String[] { entry.getKey(), entry.getValue() });
+        final Collator collator = Collator.getInstance(new Locale("sv", "SE"));
+        apps.sort((a, b) -> collator.compare(a[1], b[1]));
+        return apps;
+    }
+
     /** Every app with an icon on the home screen, except GameRun itself (it is never locked). */
     private static List<App> load(Context context) {
         PackageManager pm = context.getPackageManager();

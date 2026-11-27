@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 import { useDeviceRules, type LimitInfo } from "@/hooks/useDeviceRules";
 import { supabase } from "@/integrations/supabase/client";
+import { shareInstalledAppsOnce } from "@/lib/child-apps";
 import { claimDailyScreenTimeOnce } from "@/lib/daily-screen-time";
 import { minutesUntil } from "@/lib/device-rules";
 import { phoneLocked } from "@/lib/lock-screen";
@@ -92,6 +93,8 @@ export function ScreenTimeProvider({ children }: { children: ReactNode }) {
           setStatus(native);
           versionRef.current += 1;
           setStatusVersion(versionRef.current);
+          // Android: let linked parents pick this phone's apps for app limits (every 6 hours at most).
+          if (native.platform === "android") void shareInstalledAppsOnce(profileId);
         }
         // Today's base time from the parent, once per day (the database never gives it twice).
         const daily = await claimDailyScreenTimeOnce(profileId);

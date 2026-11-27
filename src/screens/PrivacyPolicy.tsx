@@ -16,6 +16,7 @@ export default function PrivacyPolicy() {
         "Skärmtidssaldo och sparad aktivitet",
         "Kopplingar mellan föräldrar och barn",
         "På Android: vilken app som är öppen och hur länge appar har använts i dag, för låset och appgränserna. Det stannar på telefonen.",
+        "På Android: namnen på apparna på hemskärmen delas med kopplade föräldrar, så att de kan välja appar för appgränser. Inga ikoner eller användningstider skickas.",
       ],
     },
     {
