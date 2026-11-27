@@ -120,6 +120,25 @@ final class ScreenTimeState {
         return prefs.getLong("passUntil", 0) > now && prefs.getStringSet("passPackages", Collections.<String>emptySet()).contains(pkg);
     }
 
+    // MARK: - Last locked app (shown on GameRun's lock screen)
+
+    /** reason: "locked", "downtime", "limit" or "settings". */
+    void rememberBlocked(String label, String reason, long at) {
+        prefs.edit().putString("blockedApp", label).putString("blockedReason", reason).putLong("blockedAt", at).apply();
+    }
+
+    String blockedApp() {
+        return prefs.getString("blockedApp", "");
+    }
+
+    String blockedReason() {
+        return prefs.getString("blockedReason", "");
+    }
+
+    long blockedAt() {
+        return prefs.getLong("blockedAt", 0);
+    }
+
     // MARK: - Skärmfri tid (downtime)
 
     /** Exactly what JavaScript last sent, so it can skip unchanged rules. */

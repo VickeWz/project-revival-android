@@ -20,6 +20,10 @@ export interface ScreenTimeStatus extends LockStatus {
   platform?: 'android';
   accessibilityEnabled?: boolean;
   usageAccess?: boolean;
+  /** Android only: the app the lock last sent the child away from (its name), why, and when (ms). */
+  blockedApp?: string;
+  blockedReason?: 'locked' | 'downtime' | 'limit' | 'settings' | '';
+  blockedAt?: number;
 }
 interface ScreenTimePlugin {
   status(): Promise<ScreenTimeStatus>;

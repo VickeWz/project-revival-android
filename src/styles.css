@@ -160,16 +160,7 @@
   }
 }
 
-/* Lock screen: the "slide to unlock" shine and the slowly moving wallpaper. */
-@utility lock-shimmer {
-    background: linear-gradient(90deg, rgb(255 255 255 / 0.5) 0%, rgb(255 255 255 / 0.5) 40%, #fff 50%, rgb(255 255 255 / 0.5) 60%, rgb(255 255 255 / 0.5) 100%);
-    background-size: 250% 100%;
-    -webkit-background-clip: text;
-    background-clip: text;
-    -webkit-text-fill-color: transparent;
-    animation: lock-shimmer 2.8s linear infinite;
-}
-
+/* Lock screen: the slowly moving wallpaper. */
 @utility lock-drift {
     animation: lock-drift 18s ease-in-out infinite alternate;
     will-change: transform;
@@ -180,18 +171,13 @@
     will-change: transform;
 }
 
-@keyframes lock-shimmer {
-    from { background-position: 100% 0; }
-    to { background-position: 0% 0; }
-}
-
 @keyframes lock-drift {
     from { transform: translate3d(0, 0, 0) scale(1); }
     to { transform: translate3d(6%, 4%, 0) scale(1.08); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .lock-shimmer, .lock-drift, .lock-drift-slow { animation: none; }
+    .lock-drift, .lock-drift-slow { animation: none; }
 }
 
 @utility gradient-activity {

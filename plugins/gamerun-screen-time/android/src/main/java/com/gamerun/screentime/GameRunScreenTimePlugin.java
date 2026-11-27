@@ -95,6 +95,10 @@ public class GameRunScreenTimePlugin extends Plugin {
         p.put("expiresAt", rules.expiresAt);
         p.put("sessionId", state.sessionId());
         p.put("configured", true);
+        // The app the lock last sent the child away from, for GameRun's lock screen.
+        p.put("blockedApp", state.blockedApp());
+        p.put("blockedReason", state.blockedReason());
+        p.put("blockedAt", state.blockedAt());
         return p;
     }
 

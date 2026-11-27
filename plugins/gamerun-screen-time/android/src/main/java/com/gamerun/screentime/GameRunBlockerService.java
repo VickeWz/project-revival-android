@@ -228,6 +228,9 @@ public class GameRunBlockerService extends AccessibilityService {
         if (pkg.equals(lastSent) && now - lastSentAt < 1_500) return;
         lastSent = pkg;
         lastSentAt = now;
+        String app = label(pkg);
+        // GameRun's lock screen reads this to say which app was locked and why.
+        state.rememberBlocked(app, reason(verdict), now);
         Intent launch = getPackageManager().getLaunchIntentForPackage(getPackageName());
         boolean started = false;
         if (launch != null) {
@@ -245,11 +248,23 @@ public class GameRunBlockerService extends AccessibilityService {
         handler.postDelayed(() -> {
             if (pkg.equals(foreground)) performGlobalAction(GLOBAL_ACTION_HOME);
         }, 700);
-        Toast.makeText(this, message(pkg, verdict), Toast.LENGTH_LONG).show();
+        Toast.makeText(this, message(app, verdict), Toast.LENGTH_LONG).show();
     }
 
-    private String message(String pkg, LockRules.Verdict verdict) {
-        String app = label(pkg);
+    private static String reason(LockRules.Verdict verdict) {
+        switch (verdict.kind) {
+            case LockRules.Verdict.DOWNTIME:
+                return "downtime";
+            case LockRules.Verdict.LIMIT:
+                return "limit";
+            case PROTECTED:
+                return "settings";
+            default:
+                return "locked";
+        }
+    }
+
+    private String message(String app, LockRules.Verdict verdict) {
         switch (verdict.kind) {
             case LockRules.Verdict.DOWNTIME:
                 return "Skärmfri tid till " + new SimpleDateFormat("HH:mm", new Locale("sv", "SE")).format(new Date(verdict.until)) + ".";

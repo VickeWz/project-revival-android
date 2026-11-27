@@ -4,7 +4,11 @@ import { lockReady, remainingSeconds, type LockStatus } from "@/lib/screen-time"
 export const REQUEST_CHOICES = [5, 10, 15] as const;
 export type RequestChoice = (typeof REQUEST_CHOICES)[number];
 
-const UNLOCK_STEPS = [10, 15, 30, 60];
+/** Why the lock sent the child to GameRun (Android reports it; otherwise "locked"). */
+export type LockReason = "locked" | "downtime" | "limit" | "settings";
+
+/** How long after the lock sent the child away the lock screen still names that app (ms). */
+export const BLOCKED_APP_MAX_AGE_MS = 60_000;
 
 /**
  * The lock screen shows when GameRun's lock is set up and no unlock window is running,
@@ -14,31 +18,64 @@ export function phoneLocked(status: (LockStatus & { expiresAt: number }) | null,
   return !!status && lockReady(status) && remainingSeconds(status.expiresAt, now) === 0;
 }
 
-/**
- * Quick choices for unlocking: up to three fixed steps below the maximum, then the maximum itself
- * ("Allt"). Returns [] when nothing can be unlocked.
- */
-export function unlockChoices(maxMinutes: number): { minutes: number; all: boolean }[] {
-  const max = Math.floor(maxMinutes);
-  if (!Number.isFinite(max) || max < 1) return [];
-  const steps = UNLOCK_STEPS.filter((minutes) => minutes < max).slice(0, 3);
-  return [...steps.map((minutes) => ({ minutes, all: false })), { minutes: max, all: steps.length > 0 }];
+/** The app the lock just sent the child away from, if it happened a moment ago. */
+export function recentlyBlocked(
+  status: { blockedApp?: string; blockedReason?: string; blockedAt?: number } | null,
+  now = Date.now(),
+): { app: string; reason: LockReason } | null {
+  if (!status?.blockedApp || !status.blockedAt) return null;
+  const age = now - status.blockedAt;
+  if (age < 0 || age > BLOCKED_APP_MAX_AGE_MS) return null;
+  const reason = (["locked", "downtime", "limit", "settings"] as const).find((r) => r === status.blockedReason) ?? "locked";
+  return { app: status.blockedApp, reason };
 }
 
-/** The default choice: 15 minutes when possible, otherwise everything that is left. */
-export function defaultUnlock(maxMinutes: number): number {
-  return Math.max(1, Math.min(15, Math.floor(maxMinutes)));
+export interface LockMessage {
+  reason: LockReason;
+  title: string;
+  text: string;
 }
 
-/** "Onsdag 26 november", like the date above the clock on a phone's lock screen. */
+/** Title and explanation on the lock screen, from what was locked and how much time is left. */
+export function lockMessage({ app, reason, balance, downtime, downtimeUntil = null }: {
+  app: string | null;
+  reason: LockReason | null;
+  balance: number | null;
+  /** Downtime runs right now. */
+  downtime: boolean;
+  /** When it ends, "07:00", if known. */
+  downtimeUntil?: string | null;
+}): LockMessage {
+  if (reason === "settings") {
+    return { reason, title: "Inställningar är låsta", text: "En förälder kan öppna dem i GameRun med sin kod." };
+  }
+  if (downtime || reason === "downtime") {
+    return {
+      reason: "downtime",
+      title: "Skärmfri tid",
+      text: downtimeUntil ? `Telefonen vilar till ${downtimeUntil}. Då kan du använda din skärmtid igen.` : "Telefonen vilar just nu. Du kan använda din skärmtid efter skärmfri tid.",
+    };
+  }
+  if (reason === "limit") {
+    return {
+      reason,
+      title: app ? `Tidsgräns för ${app}` : "Tidsgräns",
+      text: `Du har använt ${app ?? "appen"} så länge du får i dag. Gränsen börjar om i morgon.`,
+    };
+  }
+  return {
+    reason: "locked",
+    title: app ? `${app} är låst` : "Telefonen är låst",
+    text: balance === null || balance >= 1
+      ? "Lås upp med skärmtid du har tjänat i GameRun."
+      : "Din skärmtid är slut. Rör på dig för att tjäna mer, eller be en förälder om extra tid.",
+  };
+}
+
+/** "Torsdag 26 november". */
 export function formatLockDate(date: Date): string {
   const text = new Intl.DateTimeFormat("sv-SE", { weekday: "long", day: "numeric", month: "long" }).format(date);
   return text.charAt(0).toUpperCase() + text.slice(1);
-}
-
-/** "14:05" in 24-hour time. */
-export function formatLockClock(date: Date): string {
-  return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
 }
 
 /** "45 min", "1 h", "1 h 30 min". */
