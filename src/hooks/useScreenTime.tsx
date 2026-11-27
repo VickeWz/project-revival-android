@@ -1,7 +1,9 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 import { useDeviceRules, type LimitInfo } from "@/hooks/useDeviceRules";
 import { supabase } from "@/integrations/supabase/client";
+import { claimDailyScreenTimeOnce } from "@/lib/daily-screen-time";
 import { minutesUntil } from "@/lib/device-rules";
 import { phoneLocked } from "@/lib/lock-screen";
 import { remainingSeconds } from "@/lib/screen-time";
@@ -90,6 +92,12 @@ export function ScreenTimeProvider({ children }: { children: ReactNode }) {
           setStatus(native);
           versionRef.current += 1;
           setStatusVersion(versionRef.current);
+        }
+        // Today's base time from the parent, once per day (the database never gives it twice).
+        const daily = await claimDailyScreenTimeOnce(profileId);
+        if (daily && !cancelled) {
+          if (daily.expiredMinutes > 0) toast(`${daily.expiredMinutes} min oanvänd grundtid från i går har gått ut`);
+          if (daily.grantedMinutes > 0) toast.success(`+${daily.grantedMinutes} min grundtid för i dag`);
         }
         const { data, error: balanceError } = await supabase.from("screen_time_balance")
           .select("minutes_remaining").eq("user_id", profileId).maybeSingle();
