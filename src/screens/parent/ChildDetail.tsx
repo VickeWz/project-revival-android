@@ -28,7 +28,7 @@ import { DailyScreenTimeCard } from "@/components/parent/DailyScreenTimeCard";
 import { TaskBoostCard } from "@/components/parent/TaskBoostCard";
 import { ChildDeviceRow } from "@/components/parent/ChildDeviceRow";
 import { formatPassDistance } from "@/lib/pass-metrics";
-import { MINUTES_PER_CORRECT, TASK_DAILY_LIMIT } from "@/lib/tasks/rewards";
+import { MINUTES_PER_CORRECT } from "@/lib/tasks/rewards";
 import { cn } from "@/lib/utils";
 import { localDay, useChildWeek, type LinkedChild } from "@/hooks/useParentOverview";
 
@@ -224,7 +224,7 @@ export function ChildDetail({ child, refreshKey, onBack, onGive, onRemove }: Chi
           <InfoRow
             icon={<Brain className="h-5 w-5" />}
             title="Uppgifter i matte, svenska och engelska"
-            text={`${MINUTES_PER_CORRECT} minut per rätt svar (2 i boostade ämnen), högst ${TASK_DAILY_LIMIT} rätta svar per dag`}
+            text={`${MINUTES_PER_CORRECT} minut per rätt svar (2 i boostade ämnen)`}
           />
         </ul>
       </section>

@@ -14,7 +14,7 @@ import {
 import { RewardScreen } from "@/components/RewardScreen";
 import { cn } from "@/lib/utils";
 import { LEVELS, SUBJECTS, type Level, type Subject, type TaskQuestion } from "@/lib/tasks/questions";
-import { completeTaskRound, createTaskRound, MINUTES_PER_CORRECT, TASK_DAILY_LIMIT, type TaskRoundResult } from "@/lib/tasks/rewards";
+import { completeTaskRound, createTaskRound, MINUTES_PER_CORRECT, type TaskRoundResult } from "@/lib/tasks/rewards";
 
 interface Round {
   id: string;
@@ -88,13 +88,14 @@ export function TaskSession({ subject, level, rate = MINUTES_PER_CORRECT, onExit
   const exit = () => (index > 0 || answered ? setConfirmExit(true) : onExit());
 
   if (phase === "done" && result) {
+    // Only when the database still caps tasks (before Lovable prompt 6): fewer minutes than right answers.
     const limitHit = result.earnedMinutes < correct * rate;
     return (
       <RewardScreen
         title={correct === total ? "Alla rätt!" : correct >= Math.ceil(total / 2) ? "Bra jobbat!" : "Bra kämpat!"}
         minutes={result.earnedMinutes}
         details={`${correct} av ${total} rätt · ${SUBJECTS[subject].title}, ${LEVELS[level].title.toLowerCase()}`}
-        note={limitHit ? `Du har nått dagens gräns på ${TASK_DAILY_LIMIT} rätta svar för uppgifter.` : undefined}
+        note={limitHit ? "Alla rätta svar gav inte minuter i dag." : undefined}
         balance={result.balance}
         primary={limitHit ? { label: "Till min skärmtid", onClick: onHome } : { label: "En runda till", onClick: again }}
         secondary={{ label: "Klar", onClick: onExit }}

@@ -1,8 +1,8 @@
 import type { ComponentType } from "react";
-import { BookOpen, Calculator, ChevronRight, Languages, Zap } from "lucide-react";
+import { BookOpen, Calculator, ChevronRight, Languages } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { LEVELS, SUBJECTS, type Level, type Subject } from "@/lib/tasks/questions";
-import { BOOSTED_MINUTES_PER_CORRECT, MINUTES_PER_CORRECT, TASK_DAILY_LIMIT, TASK_ROUND_SIZE, type TaskProgress } from "@/lib/tasks/rewards";
+import { BOOSTED_MINUTES_PER_CORRECT, MINUTES_PER_CORRECT, TASK_ROUND_SIZE, type TaskProgress } from "@/lib/tasks/rewards";
 
 const ICONS: Record<Subject, ComponentType<{ className?: string }>> = {
   matte: Calculator,
@@ -11,8 +11,9 @@ const ICONS: Record<Subject, ComponentType<{ className?: string }>> = {
 };
 
 /**
- * Uppgifter in Tjäna: today's progress, a level, and one tap on a subject starts a round. Subjects a
- * parent boosted give twice the minutes; the daily limit counts right answers.
+ * Uppgifter in Tjäna: today's progress, a level, and one tap on a subject starts a round. Every right
+ * answer gives minutes; a subject a parent boosted gives twice as many and has a green outline with
+ * "2x" in its top right corner.
  */
 export function TaskPicker({ level, onLevelChange, progress, boosted = [], onStart }: {
   level: Level;
@@ -21,8 +22,7 @@ export function TaskPicker({ level, onLevelChange, progress, boosted = [], onSta
   boosted?: Subject[];
   onStart: (subject: Subject) => void;
 }) {
-  const used = Math.min(TASK_DAILY_LIMIT, progress?.answers ?? 0);
-  const limitReached = used >= TASK_DAILY_LIMIT;
+  const answers = progress?.answers ?? 0;
 
   return (
     <div className="space-y-6">
@@ -30,27 +30,12 @@ export function TaskPicker({ level, onLevelChange, progress, boosted = [], onSta
         <h2 className="font-display text-lg font-bold">Lös {TASK_ROUND_SIZE} frågor</h2>
         <p className="text-sm text-muted-foreground">
           Varje rätt svar ger {MINUTES_PER_CORRECT} minut skärmtid
-          {boosted.length > 0 && ` (${BOOSTED_MINUTES_PER_CORRECT} minuter i boostade ämnen)`}, upp till {TASK_DAILY_LIMIT} rätta svar per dag.
+          {boosted.length > 0 && ` (${BOOSTED_MINUTES_PER_CORRECT} minuter i boostade ämnen)`}.
         </p>
         <div className="mt-4 flex items-baseline justify-between text-sm">
           <span className="font-semibold text-muted-foreground">Idag +{progress?.minutes ?? 0} min</span>
-          <span className="font-display font-bold tabular-nums text-reward">{used} av {TASK_DAILY_LIMIT} svar</span>
+          <span className="font-display font-bold tabular-nums text-reward">{answers} rätta svar</span>
         </div>
-        <div
-          className="mt-2 h-2.5 overflow-hidden rounded-full bg-muted"
-          role="progressbar"
-          aria-label="Rätta svar som gett tid idag"
-          aria-valuemin={0}
-          aria-valuemax={TASK_DAILY_LIMIT}
-          aria-valuenow={used}
-        >
-          <div className="h-full rounded-full bg-reward transition-[width]" style={{ width: `${(used / TASK_DAILY_LIMIT) * 100}%` }} />
-        </div>
-        {limitReached && (
-          <p className="mt-3 text-sm text-foreground">
-            Du har nått dagens gräns. Du kan öva vidare, men det ger inga fler minuter idag. Rör på dig för mer tid!
-          </p>
-        )}
       </section>
 
       <fieldset className="space-y-2.5">
@@ -86,24 +71,23 @@ export function TaskPicker({ level, onLevelChange, progress, boosted = [], onSta
                 <button
                   type="button"
                   onClick={() => onStart(subject)}
+                  aria-label={isBoosted ? `${SUBJECTS[subject].title}, boostat: ${BOOSTED_MINUTES_PER_CORRECT} minuter per rätt svar` : undefined}
                   className={cn(
-                    "flex w-full items-center gap-4 rounded-3xl border bg-card p-4 text-left transition-colors hover:bg-muted/40 active:scale-[0.98]",
-                    isBoosted ? "border-reward/50" : "border-border",
+                    "relative flex w-full items-center gap-4 rounded-3xl border bg-card p-4 text-left transition-colors hover:bg-muted/40 active:scale-[0.98]",
+                    // A boosted subject: a green outline, with "2x" in the same green in the corner.
+                    isBoosted ? "border-2 border-reward" : "border-border",
                   )}
                 >
+                  {isBoosted && (
+                    <span aria-hidden="true" className="absolute right-3 top-2.5 font-display text-sm font-extrabold leading-none text-reward">
+                      {BOOSTED_MINUTES_PER_CORRECT}x
+                    </span>
+                  )}
                   <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-reward text-reward-foreground">
                     <Icon className="h-6 w-6" aria-hidden="true" />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="flex items-center gap-2 font-display text-lg font-bold">
-                      {SUBJECTS[subject].title}
-                      {isBoosted && (
-                        <span className="flex items-center gap-1 rounded-full bg-reward/15 px-2 py-0.5 font-body text-xs font-bold text-reward">
-                          <Zap className="h-3 w-3" aria-hidden="true" />
-                          {BOOSTED_MINUTES_PER_CORRECT}× tid
-                        </span>
-                      )}
-                    </span>
+                    <span className="block font-display text-lg font-bold">{SUBJECTS[subject].title}</span>
                     <span className="block text-sm text-muted-foreground">{SUBJECTS[subject].description}</span>
                   </span>
                   <ChevronRight className="h-5 w-5 text-muted-foreground" aria-hidden="true" />

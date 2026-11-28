@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
 import { loadScreenTimeSettings, missingInDatabase, setTaskBoosts } from "@/lib/daily-screen-time";
 import { SUBJECTS, type Subject } from "@/lib/tasks/questions";
-import { BOOSTED_MINUTES_PER_CORRECT, MINUTES_PER_CORRECT, TASK_DAILY_LIMIT } from "@/lib/tasks/rewards";
+import { BOOSTED_MINUTES_PER_CORRECT, MINUTES_PER_CORRECT } from "@/lib/tasks/rewards";
 
 const ICONS: Record<Subject, ComponentType<{ className?: string }>> = {
   matte: Calculator,
@@ -61,7 +61,7 @@ export function TaskBoostCard({ childId, childName }: { childId: string; childNa
         <div className="min-w-0">
           <h2 id="task-boost-heading" className="font-display text-lg font-semibold leading-tight">Boosta uppgifter</h2>
           <p className="mt-0.5 text-sm text-muted-foreground">
-            Ett boostat ämne ger {BOOSTED_MINUTES_PER_CORRECT} min per rätt svar i stället för {MINUTES_PER_CORRECT}. Högst {TASK_DAILY_LIMIT} rätta svar per dag ger tid.
+            Ett boostat ämne ger {BOOSTED_MINUTES_PER_CORRECT} min per rätt svar i stället för {MINUTES_PER_CORRECT}, och barnet ser det med en grön ram och {BOOSTED_MINUTES_PER_CORRECT}x. Varje rätt svar ger tid; din maxgräns per dag gäller fortfarande.
           </p>
         </div>
       </div>

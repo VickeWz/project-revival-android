@@ -11,8 +11,8 @@ export const TASK_ROUND_SIZE = 5;
 export const MINUTES_PER_CORRECT = 1;
 /** A subject a parent boosted gives this many minutes per right answer. */
 export const BOOSTED_MINUTES_PER_CORRECT = 2;
-/** Right answers per day that give minutes (20 minutes, or up to 40 in boosted subjects). */
-export const TASK_DAILY_LIMIT = 20;
+// Every right answer gives minutes: there is no daily cap on tasks (Lovable prompt 6). A parent's
+// max per day (daily_screen_time_settings.max_daily_minutes) still caps what reaches the balance.
 
 export const minutesPerCorrect = (boosted: boolean) => (boosted ? BOOSTED_MINUTES_PER_CORRECT : MINUTES_PER_CORRECT);
 
@@ -22,15 +22,15 @@ export function createTaskRound(subject: Subject, level: Level, rng: Rng = Math.
   return buildRound(GENERATORS[subject][level], TASK_ROUND_SIZE, rng);
 }
 
-/** What the server will credit: right answers up to what is left of today's 20, times the subject's rate. */
-export function taskRoundMinutes(correct: number, answersToday: number, rate = MINUTES_PER_CORRECT): number {
-  return Math.max(0, Math.min(correct, TASK_DAILY_LIMIT - answersToday)) * rate;
+/** What the server will credit: every right answer times the subject's rate. */
+export function taskRoundMinutes(correct: number, rate = MINUTES_PER_CORRECT): number {
+  return Math.max(0, correct) * rate;
 }
 
 export interface TaskRoundResult {
   earnedMinutes: number;
   todayMinutes: number;
-  /** Right answers that gave minutes today (counts towards the daily 20). */
+  /** Right answers that gave minutes today. */
   todayAnswers: number;
   balance: number;
 }
@@ -75,7 +75,7 @@ export async function completeTaskRound(round: {
 
 export interface TaskProgress {
   minutes: number;
-  /** Right answers that gave minutes today, out of TASK_DAILY_LIMIT. */
+  /** Right answers that gave minutes today. */
   answers: number;
 }
 

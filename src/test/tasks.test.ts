@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 const { rpc } = vi.hoisted(() => ({ rpc: vi.fn() }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc } }));
-import { completeTaskRound, createTaskRound, taskRoundMinutes, TASK_DAILY_LIMIT, TASK_ROUND_SIZE } from "@/lib/tasks/rewards";
+import { completeTaskRound, createTaskRound, taskRoundMinutes, TASK_ROUND_SIZE } from "@/lib/tasks/rewards";
 import type { Level, Subject } from "@/lib/tasks/questions";
 
 const subjects: Subject[] = ["matte", "svenska", "engelska"];
@@ -25,16 +25,14 @@ describe("task rounds", () => {
     },
   );
 
-  it("gives one minute per right answer up to the daily limit", () => {
-    expect(taskRoundMinutes(4, 0)).toBe(4);
-    expect(taskRoundMinutes(5, TASK_DAILY_LIMIT - 2)).toBe(2);
-    expect(taskRoundMinutes(5, TASK_DAILY_LIMIT)).toBe(0);
+  it("gives one minute per right answer, with no daily cap", () => {
+    expect(taskRoundMinutes(4)).toBe(4);
+    expect(taskRoundMinutes(0)).toBe(0);
   });
 
-  it("gives two minutes per right answer in a boosted subject, still up to 20 answers a day", () => {
-    expect(taskRoundMinutes(5, 0, 2)).toBe(10);
-    expect(taskRoundMinutes(5, TASK_DAILY_LIMIT - 2, 2)).toBe(4);
-    expect(taskRoundMinutes(5, TASK_DAILY_LIMIT, 2)).toBe(0);
+  it("gives two minutes per right answer in a boosted subject", () => {
+    expect(taskRoundMinutes(5, 2)).toBe(10);
+    expect(taskRoundMinutes(3, 2)).toBe(6);
   });
 
   it("saves a round with its own id so a retry cannot double-credit", async () => {
