@@ -213,8 +213,8 @@ export default function AppLimits() {
   return (
     <AppScreen nav={false} back={{ label: childName || "Tillbaka", onClick: back }} title="Appgränser">
       <p className="-mt-4 text-muted-foreground">
-        Begränsa till exempel sociala medier till 30 minuter om dagen. När tiden är slut låses apparna resten av dagen,
-        även när telefonen är upplåst med intjänad tid.
+        Ge till exempel Aftonbladet 30 minuter om dagen. Appen är öppen tills dagens tid är slut, även under skärmfri
+        tid. Sedan låses den resten av dagen, även när telefonen är upplåst med intjänad tid.
       </p>
 
       {loading ? (
@@ -296,7 +296,7 @@ export default function AppLimits() {
         ) : (
           <li>• Apparna för varje gräns väljs på {phone} under Hem → Ändra appar och lås, med en kod från dig. Har barnet Android visas telefonens appar här när GameRun har öppnats på den.</li>
         )}
-        <li>• När tiden är slut spärras apparna resten av dagen. De öppnas igen vid midnatt.</li>
+        <li>• Appar med en gräns är öppna tills tiden är slut, sedan spärras de resten av dagen. De öppnas igen vid midnatt. (Android; på iPhone gäller gränsen när telefonen är upplåst.)</li>
         <li>• Aldrig öppna går före allt annat. Inställningar är en app som alla andra och kan läggas i listorna.</li>
         <li>• På iPhone börjar dagens användning räknas från noll när du ändrar en gräns.</li>
       </ul>

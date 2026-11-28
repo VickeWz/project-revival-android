@@ -122,17 +122,22 @@ final class LockRules {
 
     /**
      * Whether the app `pkg` may be on screen at `now`. Never called for GameRun or system screens.
-     * In order: "Aldrig öppna" (always locked), app limits (also while unlocked and outside skärmfri tid),
-     * "Alltid öppna" and the phone's always-allowed apps (never locked otherwise), downtime, skärmfri tid
-     * (outside it everything is open), an unlock window, and the lock mode.
+     * In order: "Aldrig öppna" (always locked); app limits: an app with a daily limit is open until its time
+     * today is used up, also in skärmfri tid, and then locked for the rest of the day, also while unlocked;
+     * "Alltid öppna" and the phone's always-allowed apps (never locked otherwise); downtime; skärmfri tid
+     * (outside it everything is open); an unlock window; and the lock mode.
      */
     static Verdict decide(Snapshot s, String pkg, long now, Usage usage) {
         if (s.parentBlocked.contains(pkg)) return new Verdict(Verdict.BLOCKED, 0);
+        boolean limited = false;
         for (Limit limit : s.limits) {
             Set<String> apps = s.limitApps.get(limit.id);
             if (apps == null || !apps.contains(pkg)) continue;
+            limited = true;
             if (usage.usedMillis(apps) >= limit.minutes * 60_000L) return new Verdict(Verdict.LIMIT, startOfNextDay(now));
         }
+        // Time left on every limit of the app: it is open until that time is used up.
+        if (limited) return Verdict.ALLOW;
         boolean alwaysOpen = s.allowed.contains(pkg) || s.parentAllowed.contains(pkg);
         Long downtimeEnd = downtimeEnd(s.downtimes, now);
         if (downtimeEnd != null) {

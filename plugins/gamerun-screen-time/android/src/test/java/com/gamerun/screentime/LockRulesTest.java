@@ -119,6 +119,25 @@ public class LockRulesTest {
     }
 
     @Test
+    public void anAppWithALimitIsOpenUntilItsTimeIsUsedUp() {
+        LockRules.Snapshot s = rules();
+        // Skärmfri tid runs and nothing is unlocked: other apps are locked.
+        s.lockTimes = new ArrayList<>(Arrays.asList(new LockRules.Downtime(ALL_DAYS, 7 * 60, 16 * 60)));
+        s.limits.add(new LockRules.Limit("a", 30));
+        s.limitApps.put("a", new HashSet<>(Arrays.asList("se.aftonbladet.start")));
+        used.put("se.aftonbladet.start", 29 * 60_000L);
+        assertEquals(LockRules.Verdict.OPEN, LockRules.decide(s, "se.aftonbladet.start", at(12, 0), usage).kind);
+        assertEquals(LockRules.Verdict.LOCKED, LockRules.decide(s, "com.google.android.youtube", at(12, 0), usage).kind);
+        assertEquals(60_000L, LockRules.limitTimeLeft(s, "se.aftonbladet.start", usage));
+        used.put("se.aftonbladet.start", 30 * 60_000L);
+        assertEquals(LockRules.Verdict.LIMIT, LockRules.decide(s, "se.aftonbladet.start", at(12, 0), usage).kind);
+        // "Aldrig öppna" still wins.
+        used.put("se.aftonbladet.start", 0L);
+        s.parentBlocked.add("se.aftonbladet.start");
+        assertEquals(LockRules.Verdict.BLOCKED, LockRules.decide(s, "se.aftonbladet.start", at(12, 0), usage).kind);
+    }
+
+    @Test
     public void appLimitsStillCountOutsideSkarmfriTid() {
         LockRules.Snapshot s = rules();
         s.lockTimes = new ArrayList<>();
