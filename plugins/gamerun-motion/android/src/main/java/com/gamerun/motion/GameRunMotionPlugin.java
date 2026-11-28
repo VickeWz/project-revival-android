@@ -21,6 +21,8 @@ import com.getcapacitor.annotation.PermissionCallback;
 /**
  * Live steps during a pass from the phone's step counter (Core Motion on iPhone). Sends
  * cumulative steps since the pass started as "motionUpdate"; rewards still come from Health Connect.
+ * The step counter often reports only every few seconds, so the step detector (one event per step)
+ * moves the number in between; each counter reading then sets it to the counter's total again.
  */
 @CapacitorPlugin(
     name = "GameRunMotion",
@@ -33,6 +35,12 @@ public class GameRunMotionPlugin extends Plugin implements SensorEventListener {
     private SensorManager sensors;
     private String sessionId;
     private boolean listening;
+    /** Steps since the pass started at the counter's last reading, or -1 before its first. */
+    private long counted = -1;
+    /** Step-detector events since the counter's last reading. */
+    private long detected;
+    /** The highest number sent, so the live count never goes backwards. */
+    private long sent;
 
     @Override
     public void load() {
@@ -71,7 +79,13 @@ public class GameRunMotionPlugin extends Plugin implements SensorEventListener {
         }
         if (listening) sensors.unregisterListener(this);
         sessionId = call.getString("sessionId");
-        listening = sensors.registerListener(this, counter, SensorManager.SENSOR_DELAY_UI);
+        counted = -1;
+        detected = 0;
+        sent = 0;
+        // No batching: deliver readings as they happen rather than saving them up.
+        listening = sensors.registerListener(this, counter, SensorManager.SENSOR_DELAY_FASTEST, 0);
+        Sensor detector = sensors.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR);
+        if (listening && detector != null) sensors.registerListener(this, detector, SensorManager.SENSOR_DELAY_FASTEST, 0);
         if (listening) call.resolve();
         else call.reject("Stegräknaren kunde inte startas.");
     }
@@ -98,15 +112,26 @@ public class GameRunMotionPlugin extends Plugin implements SensorEventListener {
     @Override
     public void onSensorChanged(SensorEvent event) {
         String id;
+        long steps;
         synchronized (this) {
             id = sessionId;
+            if (id == null || event.values.length == 0) return;
+            if (event.sensor.getType() == Sensor.TYPE_STEP_DETECTOR) {
+                detected += Math.max(1, (long) event.values[0]);
+                steps = Math.max(0, counted) + detected;
+            } else {
+                long total = (long) event.values[0];
+                counted = Math.max(0, total - baseline(id, total));
+                detected = 0;
+                steps = counted;
+            }
+            if (steps <= sent && sent > 0) return;
+            sent = Math.max(sent, steps);
+            steps = sent;
         }
-        if (id == null || event.values.length == 0) return;
-        long total = (long) event.values[0];
-        long baseline = baseline(id, total);
         JSObject data = new JSObject();
         data.put("sessionId", id);
-        data.put("steps", Math.max(0, total - baseline));
+        data.put("steps", steps);
         notifyListeners("motionUpdate", data);
     }
 

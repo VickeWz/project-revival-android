@@ -34,7 +34,8 @@ export function watchPassData(
     () => healthKitService.getPassData(session.startTime),
     (data) => { health = data; emit(); },
     () => { if (!live && !stopped) onError(); },
-    1000,
+    // Health Connect is the fallback on Android and answers slowly; the step sensor gives the live number.
+    Capacitor.getPlatform() === 'android' ? 5000 : 1000,
   );
   const attach = async (handle: PluginListenerHandle) => {
     if (stopped) await handle.remove();
