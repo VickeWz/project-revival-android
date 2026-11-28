@@ -13,6 +13,12 @@ describe("lock screen", () => {
     expect(phoneLocked(null, now)).toBe(false);
   });
 
+  it("counts the phone as locked during downtime, also when it pauses an unlock window", () => {
+    expect(phoneLocked({ ...ready, expiresAt: now + 60_000, downtimeActive: true }, now)).toBe(true);
+    expect(phoneLocked({ ...ready, expiresAt: now + 60_000, downtimeActive: false }, now)).toBe(false);
+    expect(phoneLocked({ ...ready, authorized: false, downtimeActive: true }, now)).toBe(false);
+  });
+
   it("names the app the lock just sent the child away from", () => {
     expect(recentlyBlocked({ blockedApp: "TikTok", blockedReason: "limit", blockedAt: now - 2_000 }, now)).toEqual({ app: "TikTok", reason: "limit" });
     expect(recentlyBlocked({ blockedApp: "TikTok", blockedReason: "odd", blockedAt: now - 2_000 }, now)).toEqual({ app: "TikTok", reason: "locked" });

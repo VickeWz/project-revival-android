@@ -163,9 +163,20 @@ export function ScreenTimeProvider({ children }: { children: ReactNode }) {
     setLockScreenOpen(true);
   }, [statusVersion, status]);
 
-  // Close it if the lock is turned off meanwhile (an unlock closes it itself, after its animation).
+  // Downtime that starts while GameRun is in front (a parent turned it on, or its time began) shows
+  // the lock screen at once, so the child sees that the phone is now locked.
+  const downtimeBefore = useRef<boolean | null>(null);
   useEffect(() => {
-    if (lockScreenOpen && status && !phoneLocked(status) && active === 0) setLockScreenOpen(false);
+    if (!status) return;
+    const on = !!status.downtimeActive;
+    const before = downtimeBefore.current;
+    downtimeBefore.current = on;
+    if (before === false && on && document.visibilityState === "visible" && phoneLocked(status)) setLockScreenOpen(true);
+  }, [status]);
+
+  // Close it when the phone is no longer locked, e.g. downtime ended and a paused unlock window runs again.
+  useEffect(() => {
+    if (lockScreenOpen && status && !phoneLocked(status)) setLockScreenOpen(false);
   }, [lockScreenOpen, status, active]);
 
   const perform = async (action: () => Promise<void>) => {

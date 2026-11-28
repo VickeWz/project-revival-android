@@ -69,6 +69,8 @@ public class GameRunBlockerService extends AccessibilityService {
     private long exemptAt;
     private String lastSent;
     private long lastSentAt;
+    /** Whether downtime ran at the last check; null before the first one, so starting up says nothing. */
+    private Boolean downtimeOn;
     private BroadcastReceiver screenReceiver;
 
     static boolean isRunning() {
@@ -157,23 +159,45 @@ public class GameRunBlockerService extends AccessibilityService {
         if (state == null) return;
         handler.removeCallbacks(recheck);
         final long now = System.currentTimeMillis();
-        state.reconcile(now);
         LockRules.Snapshot rules = state.snapshot();
         LockRules.Usage usage = packages -> UsageTracker.usedToday(this, packages, System.currentTimeMillis(), USAGE_MAX_AGE_MS);
         String pkg = foreground;
         long next = LockRules.nextChange(rules, now, FALLBACK_CHECK_MS);
+        boolean sent = false;
         if (pkg != null && !isExempt(pkg, now)) {
             LockRules.Verdict verdict = isProtected(pkg, foregroundClass)
                 ? (state.temporarilyAllowed(pkg, now) ? LockRules.Verdict.ALLOW : new LockRules.Verdict(PROTECTED, 0))
                 : LockRules.decide(rules, pkg, now, usage);
             if (verdict.kind != LockRules.Verdict.OPEN) {
                 sendToGameRun(pkg, verdict);
+                sent = true;
             } else {
                 long left = LockRules.limitTimeLeft(rules, pkg, usage);
                 if (left > 0) next = Math.min(next, now + Math.max(5_000, left));
             }
         }
+        announceDowntime(LockRules.downtimeEnd(rules.downtimes, now), sent);
         handler.postDelayed(recheck, Math.max(1_000, next - now));
+    }
+
+    /**
+     * Tells the child when downtime starts or ends (a parent turned it on or off, or its time came),
+     * also on the home screen where nothing gets locked yet. Not when a locked app was just sent away
+     * (that has its own message) or GameRun is in front (it shows its lock screen itself).
+     */
+    private void announceDowntime(Long end, boolean sent) {
+        boolean on = end != null;
+        Boolean before = downtimeOn;
+        downtimeOn = on;
+        if (before == null || before == on || sent || getPackageName().equals(foreground)) return;
+        String text = on
+            ? "Skärmfri tid har börjat. Telefonen är låst till " + clock(end) + "."
+            : "Skärmfri tid är slut.";
+        Toast.makeText(this, text, Toast.LENGTH_LONG).show();
+    }
+
+    private static String clock(long ms) {
+        return new SimpleDateFormat("HH:mm", new Locale("sv", "SE")).format(new Date(ms));
     }
 
     private boolean isExempt(String pkg, long now) {
@@ -267,7 +291,7 @@ public class GameRunBlockerService extends AccessibilityService {
     private String message(String app, LockRules.Verdict verdict) {
         switch (verdict.kind) {
             case LockRules.Verdict.DOWNTIME:
-                return "Skärmfri tid till " + new SimpleDateFormat("HH:mm", new Locale("sv", "SE")).format(new Date(verdict.until)) + ".";
+                return "Skärmfri tid till " + clock(verdict.until) + ".";
             case LockRules.Verdict.LIMIT:
                 return "Dagens appgräns för " + app + " är slut.";
             case PROTECTED:

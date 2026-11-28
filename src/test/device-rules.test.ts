@@ -1,9 +1,42 @@
 import { describe, expect, it } from "vitest";
 import {
-  clockToMinutes, describeDowntime, downtimeLength, isValidDowntime, minutesUntil, toNativeDowntimes, toNativeLimits,
+  clockToMinutes, describeDowntime, downtimeLength, downtimeNow, formatWhen, isValidDowntime, minutesUntil, toNativeDowntimes, toNativeLimits,
 } from "@/lib/device-rules";
 
 const everyDay = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+describe("downtime right now", () => {
+  // November 2026 in local time; the 28th is a Saturday.
+  const at = (day: number, hours: number, minutes = 0) => new Date(2026, 10, day, hours, minutes).getTime();
+  const nightly = { start_time: "21:00", end_time: "07:00", days_enabled: everyDay, is_enabled: true };
+
+  it("runs from the start time until the next morning", () => {
+    expect(downtimeNow([nightly], at(28, 22))).toEqual({ active: true, until: at(29, 7), next: at(29, 21) });
+    expect(downtimeNow([nightly], at(29, 6, 59)).active).toBe(true);
+    expect(downtimeNow([nightly], at(29, 7))).toEqual({ active: false, until: null, next: at(29, 21) });
+    expect(downtimeNow([nightly], at(28, 14))).toEqual({ active: false, until: null, next: at(28, 21) });
+  });
+
+  it("follows the days it starts on and ignores schedules that are off", () => {
+    const weekdays = { ...nightly, days_enabled: ["Mon", "Tue", "Wed", "Thu", "Fri"] };
+    expect(downtimeNow([weekdays], at(28, 22))).toEqual({ active: false, until: null, next: at(30, 21) });
+    expect(downtimeNow([weekdays], at(28, 6)).active).toBe(true);
+    expect(downtimeNow([{ ...nightly, is_enabled: false }], at(28, 22))).toEqual({ active: false, until: null, next: null });
+    expect(downtimeNow([], at(28, 22)).active).toBe(false);
+  });
+
+  it("ends with the later schedule when two parents' schedules overlap", () => {
+    expect(downtimeNow([nightly, { ...nightly, start_time: "20:00", end_time: "08:00" }], at(28, 22)).until).toBe(at(29, 8));
+  });
+
+  it("says when in words and tells the parent it runs now", () => {
+    expect(formatWhen(at(28, 21), at(28, 14))).toBe("21:00");
+    expect(formatWhen(at(29, 7), at(28, 22))).toBe("07:00 i morgon");
+    expect(formatWhen(at(30, 21), at(28, 22))).toBe("21:00 på måndag");
+    expect(describeDowntime(nightly, at(28, 22))).toBe("21:00–07:00 alla dagar · pågår nu");
+    expect(describeDowntime(nightly, at(28, 14))).toBe("21:00–07:00 alla dagar");
+  });
+});
 
 describe("downtime rules for the iPhone", () => {
   it("maps database rows to Apple weekdays (1 = Sunday) and minutes after midnight", () => {

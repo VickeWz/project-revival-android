@@ -210,7 +210,7 @@ export function ChildDetail({ child, refreshKey, onBack, onGive, onRemove }: Chi
           <RuleLink
             icon={<Moon className="h-5 w-5 text-primary" />}
             title="Skärmfri tid"
-            text={describeDowntime(rules.downtime)}
+            text={describeDowntime(rules.downtime, Date.now())}
             onClick={() => navigate(`/parent/downtime?childId=${child.id}`)}
           />
           <RuleLink

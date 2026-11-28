@@ -46,7 +46,7 @@ export function ScreenTimeControl() {
             <BudgetNote budget={budget} balance={balance} />
           </div>
           {available && status?.authorized && (
-            <LockBadge state={active > 0 ? 'open' : status.downtimeActive ? 'downtime' : 'locked'} />
+            <LockBadge state={status.downtimeActive ? 'downtime' : active > 0 ? 'open' : 'locked'} />
           )}
         </div>
 
@@ -84,7 +84,7 @@ export function ScreenTimeControl() {
             <p className="font-semibold">Skärmfri tid</p>
             <p className="text-sm text-muted-foreground">
               {status.downtimeEndsAt
-                ? `Telefonen är låst till ${formatClock(status.downtimeEndsAt)}. Du kan låsa upp igen efter det.`
+                ? `Telefonen är låst till ${formatClock(status.downtimeEndsAt)}. ${active > 0 ? 'Tiden du låste upp fortsätter efter det, om den inte har gått ut.' : 'Du kan låsa upp igen efter det.'}`
                 : 'Telefonen är låst just nu. Du kan låsa upp igen efter skärmfri tid.'}
             </p>
           </div>

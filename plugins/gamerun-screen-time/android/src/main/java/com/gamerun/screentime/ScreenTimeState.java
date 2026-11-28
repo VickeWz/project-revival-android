@@ -74,15 +74,12 @@ final class ScreenTimeState {
         return expiresAt() > now;
     }
 
+    /**
+     * Downtime locks the phone also during an unlock window (LockRules.decide) but does not end it:
+     * when a parent turns downtime off again, what is left of the window applies again, as on iPhone.
+     */
     void startWindow(String sessionId, long expiresAt) {
         prefs.edit().putString("sessionId", sessionId).putLong("expiresAt", expiresAt).commit();
-    }
-
-    /** Downtime ends an unlock window on the phone. The server never lets a window reach into downtime. */
-    void reconcile(long now) {
-        if (unlocked(now) && LockRules.downtimeEnd(downtimes(), now) != null) {
-            prefs.edit().putLong("expiresAt", now).commit();
-        }
     }
 
     // MARK: - Lock mode and app choices

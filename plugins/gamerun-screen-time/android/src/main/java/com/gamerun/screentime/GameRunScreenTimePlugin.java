@@ -55,7 +55,6 @@ public class GameRunScreenTimePlugin extends Plugin {
 
     private JSObject payload() {
         long now = System.currentTimeMillis();
-        state.reconcile(now);
         LockRules.Snapshot rules = state.snapshot();
         Long downtimeEnd = LockRules.downtimeEnd(rules.downtimes, now);
         Long nextDowntime = LockRules.nextDowntimeStart(rules.downtimes, now);
@@ -299,7 +298,7 @@ public class GameRunScreenTimePlugin extends Plugin {
             return;
         }
         state.saveDowntimes(json);
-        state.reconcile(System.currentTimeMillis());
+        // Locks the app in front at once when downtime now runs, and tells the child when it starts or ends.
         GameRunBlockerService.refresh();
         call.resolve(payload());
     }
@@ -336,13 +335,11 @@ public class GameRunScreenTimePlugin extends Plugin {
         long now = System.currentTimeMillis();
         long end = (long) ms;
         if (end <= now || end - now > ScreenTimeState.MAX_UNLOCK_MS) {
-            state.reconcile(now);
             call.reject("Tidsfönstret har löpt ut.");
             return;
         }
         List<LockRules.Downtime> downtimes = state.downtimes();
         if (LockRules.downtimeEnd(downtimes, now) != null) {
-            state.reconcile(now);
             call.reject("Skärmfri tid pågår.");
             return;
         }

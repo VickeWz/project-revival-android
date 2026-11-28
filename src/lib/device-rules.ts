@@ -93,9 +93,55 @@ export function minutesUntil(ms: number, now = Date.now()): number {
   return Math.max(0, Math.floor((ms - now) / 60000));
 }
 
-/** For the parent: "21:00–07:00 alla dagar", "vardagar", "helger" or a list of days. */
-export function describeDowntime(row: DowntimeRow | null): string {
+/** "21:00" today, "07:00 i morgon", "21:00 på lördag" later in the week. */
+export function formatWhen(ms: number, now = Date.now()): string {
+  const midnight = (t: number) => new Date(t).setHours(0, 0, 0, 0);
+  const days = Math.round((midnight(ms) - midnight(now)) / 86_400_000);
+  const clock = formatClock(ms);
+  if (days === 0) return clock;
+  if (days === 1) return `${clock} i morgon`;
+  return `${clock} på ${new Date(ms).toLocaleDateString("sv-SE", { weekday: "long" })}`;
+}
+
+export interface DowntimeNow {
+  /** A downtime runs right now. */
+  active: boolean;
+  /** When the running downtime ends (ms), null when none runs. */
+  until: number | null;
+  /** When the next downtime starts (ms), null when none starts in the coming week. */
+  next: number | null;
+}
+
+/**
+ * Whether the parents' downtime runs at `now` on this device's clock, when it ends and when the next
+ * one starts. Same rules as the phone (LockRules.java, ScreenTimeState.swift): a period belongs to the
+ * day it starts and may end the next morning.
+ */
+export function downtimeNow(rows: readonly DowntimeRow[], now = Date.now()): DowntimeNow {
+  const today = new Date(now);
+  const day = (offset: number, minutes = 0) =>
+    new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset, Math.floor(minutes / 60), minutes % 60);
+  let until: number | null = null;
+  let next: number | null = null;
+  for (const rule of toNativeDowntimes(rows)) {
+    for (let offset = -1; offset <= 7; offset++) {
+      if (!rule.weekdays.includes(day(offset).getDay() + 1)) continue;
+      const start = day(offset, rule.start).getTime();
+      const end = day(rule.end > rule.start ? offset : offset + 1, rule.end).getTime();
+      if (start <= now && now < end) until = Math.max(until ?? end, end);
+      if (start > now) next = Math.min(next ?? start, start);
+    }
+  }
+  return { active: until !== null, until, next };
+}
+
+/**
+ * For the parent: "21:00–07:00 alla dagar", "vardagar", "helger" or a list of days, and
+ * " · pågår nu" when `now` is given and it runs right now.
+ */
+export function describeDowntime(row: DowntimeRow | null, now?: number): string {
   if (!row || !row.is_enabled) return "Av";
+  const running = now !== undefined && downtimeNow([row], now).active ? " · pågår nu" : "";
   const days = DAY_KEYS.filter((day) => row.days_enabled.includes(day));
   const range = `${row.start_time.slice(0, 5)}–${row.end_time.slice(0, 5)}`;
   const weekdays: readonly DayKey[] = ["Mon", "Tue", "Wed", "Thu", "Fri"];
@@ -103,5 +149,5 @@ export function describeDowntime(row: DowntimeRow | null): string {
     : days.length === 5 && weekdays.every((day) => days.includes(day)) ? "vardagar"
     : days.length === 2 && days.includes("Sat") && days.includes("Sun") ? "helger"
     : days.map((day) => DAY_LABELS[day].toLowerCase()).join(", ");
-  return days.length ? `${range} ${label}` : "Inga dagar valda";
+  return days.length ? `${range} ${label}${running}` : "Inga dagar valda";
 }

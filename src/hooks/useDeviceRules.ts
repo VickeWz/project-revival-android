@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Capacitor } from "@capacitor/core";
 import { supabase } from "@/integrations/supabase/client";
 import { toNativeDowntimes, toNativeLimits, type LimitRow } from "@/lib/device-rules";
 import { screenTimePlugin, type NativeLimitStatus, type ScreenTimeStatus } from "@/services/screenTime";
@@ -20,6 +21,10 @@ let channelCount = 0;
  * plugin, right after a parent changes them (realtime), when GameRun comes to the front, and every
  * 15 seconds. Rules are only sent when they differ from what the phone last received, because
  * restarting app limits resets today's usage.
+ *
+ * On Android this also runs while GameRun is in the background (the lock service keeps the app
+ * running), so a parent turning downtime on locks the app the child is using right away.
+ * iOS suspends GameRun in the background; there the rules arrive when GameRun opens.
  */
 export function useDeviceRules(profileId: string | undefined, status: ScreenTimeStatus | null, setStatus: (status: ScreenTimeStatus) => void) {
   const [rows, setRows] = useState<LimitRow[]>([]);
@@ -30,11 +35,12 @@ export function useDeviceRules(profileId: string | undefined, status: ScreenTime
 
   useEffect(() => {
     if (!ready || !profileId) return;
+    const inBackgroundToo = Capacitor.getPlatform() === "android";
     let cancelled = false;
     let running = false;
     let again = false;
     const sync = async (): Promise<void> => {
-      if (document.visibilityState === "hidden") return;
+      if (document.visibilityState === "hidden" && !inBackgroundToo) return;
       // A change that arrives during a sync is read right after it, never dropped.
       if (running) { again = true; return; }
       running = true;
@@ -46,19 +52,20 @@ export function useDeviceRules(profileId: string | undefined, status: ScreenTime
           supabase.from("app_limits").select("*").eq("child_id", profileId),
         ]);
         if (downtime.error) throw downtime.error;
-        if (limits.error) throw limits.error;
         if (cancelled) return;
-        setRows((limits.data ?? []) as LimitRow[]);
 
         const downtimeJson = JSON.stringify(toNativeDowntimes(downtime.data ?? []));
         if (downtimeJson !== (statusRef.current?.downtimeJson ?? "")) {
           const next = await screenTimePlugin.setDowntime({ json: downtimeJson });
-          if (!cancelled) setStatus(next);
+          if (!cancelled) { statusRef.current = next; setStatus(next); }
         }
+        // A failed app-limit read must not prevent turning downtime off or on.
+        if (limits.error) throw limits.error;
+        setRows((limits.data ?? []) as LimitRow[]);
         const limitsJson = JSON.stringify(toNativeLimits((limits.data ?? []) as LimitRow[]));
         if (limitsJson !== (statusRef.current?.limitsJson ?? "")) {
           const next = await screenTimePlugin.setLimits({ json: limitsJson });
-          if (!cancelled) setStatus(next);
+          if (!cancelled) { statusRef.current = next; setStatus(next); }
         }
         if (!cancelled) setSyncError("");
       } catch (error) {

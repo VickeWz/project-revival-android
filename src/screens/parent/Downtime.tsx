@@ -8,14 +8,17 @@ import { useNavigate, useSearchParams } from "@/lib/router-compat";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { cn } from "@/lib/utils";
-import { DAY_KEYS, DAY_LABELS, MIN_DOWNTIME_MINUTES, clockToMinutes, downtimeLength, isValidDowntime } from "@/lib/device-rules";
+import {
+  DAY_KEYS, DAY_LABELS, MIN_DOWNTIME_MINUTES, clockToMinutes, downtimeLength, downtimeNow, formatWhen, isValidDowntime,
+} from "@/lib/device-rules";
 
 const genitive = (name: string) => (/[sxz]$/i.test(name) ? name : `${name}s`);
 
 /**
  * Skärmfri tid for one child (?childId=): a daily period when the child's phone is locked
- * except always-allowed apps, and earned time cannot be used. Enforced on the phone by
- * DeviceActivity and on the server by redeem_screen_time.
+ * except always-allowed apps, and earned time cannot be used. The switch saves at once; while it
+ * is on, the phone is locked during the chosen times. Enforced on the phone (Android's lock service,
+ * DeviceActivity on iPhone) and on the server by redeem_screen_time.
  */
 export default function Downtime() {
   const navigate = useNavigate();
@@ -23,13 +26,14 @@ export default function Downtime() {
   const childId = searchParams.get("childId");
   const { profile } = useAuth();
 
-  const [isEnabled, setIsEnabled] = useState(true);
+  const [isEnabled, setIsEnabled] = useState(false);
   const [startTime, setStartTime] = useState("21:00");
   const [endTime, setEndTime] = useState("07:00");
   const [selectedDays, setSelectedDays] = useState<string[]>([...DAY_KEYS]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [childName, setChildName] = useState("");
+  const [now, setNow] = useState(Date.now());
 
   useEffect(() => {
     if (!profile?.id || !childId) return;
@@ -51,35 +55,60 @@ export default function Downtime() {
     return () => { cancelled = true; };
   }, [profile?.id, childId]);
 
+  // "Pågår nu" follows the clock while the screen is open.
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+
   const start = clockToMinutes(startTime);
   const end = clockToMinutes(endTime);
   const valid = isValidDowntime(start, end, selectedDays);
   const back = () => navigate(childId ? `/parent?barn=${childId}` : "/parent");
+  const phone = childName ? `${genitive(childName)} telefon` : "barnets telefon";
+  const stateAt = (enabled: boolean, at: number) =>
+    downtimeNow([{ start_time: startTime, end_time: endTime, days_enabled: selectedDays, is_enabled: enabled }], at);
+  const current = stateAt(isEnabled, now);
+  const summary = !isEnabled ? "Av"
+    : current.active && current.until ? `Pågår nu, till ${formatWhen(current.until, now)}`
+    : current.next ? `${startTime}–${endTime}, börjar ${formatWhen(current.next, now)}`
+    : `${startTime}–${endTime}`;
 
   const toggleDay = (day: string) =>
     setSelectedDays((prev) => (prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day]));
 
-  const handleSave = async () => {
-    if (!profile?.id || !childId || saving) return;
-    if (isEnabled && !valid) {
+  const save = async (enabled: boolean): Promise<boolean> => {
+    if (!profile?.id || !childId || saving) return false;
+    if (enabled && !valid) {
       toast.error(`Skärmfri tid måste vara minst ${MIN_DOWNTIME_MINUTES} minuter och gälla minst en dag.`);
-      return;
+      return false;
     }
     setSaving(true);
-    const { error } = await supabase.from("downtime_schedules").upsert(
-      { parent_id: profile.id, child_id: childId, start_time: startTime, end_time: endTime, days_enabled: selectedDays, is_enabled: isEnabled },
-      { onConflict: "parent_id,child_id" },
-    );
-    setSaving(false);
-    if (error) {
+    try {
+      const { error } = await supabase.from("downtime_schedules").upsert(
+        { parent_id: profile.id, child_id: childId, start_time: startTime, end_time: endTime, days_enabled: selectedDays, is_enabled: enabled },
+        { onConflict: "parent_id,child_id" },
+      );
+      if (error) throw error;
+      setIsEnabled(enabled);
+      const at = Date.now();
+      setNow(at);
+      const after = stateAt(enabled, at);
+      const Phone = phone.charAt(0).toUpperCase() + phone.slice(1);
+      if (!enabled) toast.success("Skärmfri tid är av", { description: `${Phone} kan användas med intjänad tid igen.` });
+      else if (after.active && after.until) toast.success(`Skärmfri tid är på – ${phone} låses nu`, { description: `Till ${formatWhen(after.until, at)}.` });
+      else toast.success("Skärmfri tid är på", { description: after.next ? `${Phone} låses ${formatWhen(after.next, at)}.` : undefined });
+      return true;
+    } catch {
       toast.error("Kunde inte spara skärmfri tid");
-      return;
+      return false;
+    } finally {
+      setSaving(false);
     }
-    toast.success("Skärmfri tid är sparad", { description: "Gäller när GameRun på telefonen har synkat." });
-    back();
   };
-
-  const phone = childName ? `${genitive(childName)} telefon` : "barnets telefon";
+  const handleSave = async () => {
+    if (await save(isEnabled)) back();
+  };
 
   return (
     <AppScreen nav={false} back={{ label: childName || "Tillbaka", onClick: back }} title="Skärmfri tid">
@@ -99,9 +128,11 @@ export default function Downtime() {
             </span>
             <span className="min-w-0 flex-1">
               <span id="downtime-label" className="block font-semibold">Skärmfri tid</span>
-              <span className="block text-sm text-muted-foreground">{isEnabled ? `${startTime}–${endTime}` : "Av"}</span>
+              <span className={cn("block text-sm", current.active && isEnabled ? "font-semibold text-primary" : "text-muted-foreground")}>
+                {summary}
+              </span>
             </span>
-            <Switch aria-labelledby="downtime-label" checked={isEnabled} onCheckedChange={setIsEnabled} />
+            <Switch aria-labelledby="downtime-label" checked={isEnabled} disabled={saving} onCheckedChange={(enabled) => void save(enabled)} />
           </div>
 
           {isEnabled && (
@@ -157,13 +188,17 @@ export default function Downtime() {
           )}
 
           <p className="rounded-2xl bg-muted/60 p-4 text-sm text-muted-foreground">
-            Ändringen gäller när GameRun på {phone} har synkat, oftast när appen öppnas. Har ni två föräldrar gäller båda era scheman.
+            När skärmfri tid är på är {phone} låst under valda tider och dagar. Reglaget sparas direkt och når telefonen
+            inom några sekunder när GameRun är igång där, annars när GameRun öppnas. Av låser upp skärmfri tid men inte
+            appgränser. Har ni två föräldrar gäller båda era scheman.
           </p>
 
-          <Button className="h-14 w-full text-base" onClick={() => void handleSave()} disabled={saving || (isEnabled && !valid)}>
-            {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-            {saving ? "Sparar…" : "Spara"}
-          </Button>
+          {isEnabled && (
+            <Button className="h-14 w-full text-base" onClick={() => void handleSave()} disabled={saving || !valid}>
+              {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+              {saving ? "Sparar…" : "Spara tider"}
+            </Button>
+          )}
         </>
       )}
     </AppScreen>
