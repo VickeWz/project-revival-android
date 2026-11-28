@@ -52,7 +52,11 @@ public class GameRunBlockerService extends AccessibilityService {
         "com.android.healthconnect.controller",
         "com.google.android.healthconnect.controller"
     ));
-    /** Settings and uninstall dialogs could turn the lock off, so they stay locked unless GameRun opens them. */
+    /**
+     * Settings is an ordinary app for the lock (locked in skärmfri tid unless unlocked, open outside it, and
+     * a parent can put it in "Alltid öppna" or "Aldrig öppna"); it is only kept off the list of home screens.
+     * Uninstall dialogs stay locked unless GameRun opens them, so GameRun cannot be removed.
+     */
     private static final Set<String> SETTINGS_APPS = new HashSet<>(Arrays.asList("com.android.settings"));
     private static final Set<String> INSTALLER_APPS = new HashSet<>(Arrays.asList(
         "com.android.packageinstaller",
@@ -165,8 +169,9 @@ public class GameRunBlockerService extends AccessibilityService {
         long next = LockRules.nextChange(rules, now, FALLBACK_CHECK_MS);
         boolean sent = false;
         if (pkg != null && !isExempt(pkg, now)) {
-            LockRules.Verdict verdict = isProtected(pkg, foregroundClass)
-                ? (state.temporarilyAllowed(pkg, now) ? LockRules.Verdict.ALLOW : new LockRules.Verdict(PROTECTED, 0))
+            // A screen GameRun opened itself (turning on the lock, or Settings behind the parent code) stays open.
+            LockRules.Verdict verdict = state.temporarilyAllowed(pkg, now) ? LockRules.Verdict.ALLOW
+                : isProtected(pkg, foregroundClass) ? new LockRules.Verdict(PROTECTED, 0)
                 : LockRules.decide(rules, pkg, now, usage);
             if (verdict.kind != LockRules.Verdict.OPEN) {
                 sendToGameRun(pkg, verdict);
@@ -212,7 +217,7 @@ public class GameRunBlockerService extends AccessibilityService {
     }
 
     private static boolean isProtected(String pkg, String cls) {
-        return SETTINGS_APPS.contains(pkg) || (INSTALLER_APPS.contains(pkg) && cls.contains("Uninstall"));
+        return INSTALLER_APPS.contains(pkg) && cls.contains("Uninstall");
     }
 
     /** Home screens, the default phone app and keyboards, plus the fixed system list. */
@@ -283,6 +288,8 @@ public class GameRunBlockerService extends AccessibilityService {
                 return "downtime";
             case LockRules.Verdict.LIMIT:
                 return "limit";
+            case LockRules.Verdict.BLOCKED:
+                return "blocked";
             case PROTECTED:
                 return "settings";
             default:
@@ -296,8 +303,10 @@ public class GameRunBlockerService extends AccessibilityService {
                 return "Skärmfri tid till " + clock(verdict.until) + ".";
             case LockRules.Verdict.LIMIT:
                 return "Dagens appgräns för " + app + " är slut.";
+            case LockRules.Verdict.BLOCKED:
+                return app + " är spärrad av en förälder.";
             case PROTECTED:
-                return "Inställningar är låsta. En förälder kan öppna dem i GameRun.";
+                return "Att avinstallera appar är spärrat. En förälder kan öppna Inställningar i GameRun.";
             default:
                 return app + " är låst. Lås upp med tid du har tjänat i GameRun.";
         }

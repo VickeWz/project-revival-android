@@ -93,6 +93,32 @@ public class LockRulesTest {
     }
 
     @Test
+    public void aldrigOppnaIsLockedAlsoWhenUnlockedAndOutsideSkarmfriTid() {
+        LockRules.Snapshot s = rules();
+        s.parentBlocked.add("com.zhiliaoapp.musically");
+        s.lockTimes = new ArrayList<>();
+        s.expiresAt = at(13, 0);
+        assertEquals(LockRules.Verdict.BLOCKED, LockRules.decide(s, "com.zhiliaoapp.musically", at(12, 0), usage).kind);
+        assertEquals(LockRules.Verdict.OPEN, LockRules.decide(s, "com.google.android.youtube", at(12, 0), usage).kind);
+    }
+
+    @Test
+    public void alltidOppnaIsOpenInSkarmfriTidButItsLimitStillCounts() {
+        LockRules.Snapshot s = rules();
+        s.parentAllowed.add("com.google.android.youtube");
+        s.parentAllowed.add("com.zhiliaoapp.musically");
+        s.lockTimes = new ArrayList<>(Arrays.asList(new LockRules.Downtime(ALL_DAYS, 7 * 60, 16 * 60)));
+        assertEquals(LockRules.Verdict.OPEN, LockRules.decide(s, "com.google.android.youtube", at(12, 0), usage).kind);
+        assertEquals(LockRules.Verdict.LOCKED, LockRules.decide(s, "com.android.settings", at(12, 0), usage).kind);
+        s.mode = LockRules.MODE_SELECTED;
+        assertEquals(LockRules.Verdict.OPEN, LockRules.decide(s, "com.zhiliaoapp.musically", at(12, 0), usage).kind);
+        s.limits.add(new LockRules.Limit("a", 30));
+        s.limitApps.put("a", new HashSet<>(Arrays.asList("com.google.android.youtube")));
+        used.put("com.google.android.youtube", 30 * 60_000L);
+        assertEquals(LockRules.Verdict.LIMIT, LockRules.decide(s, "com.google.android.youtube", at(12, 0), usage).kind);
+    }
+
+    @Test
     public void appLimitsStillCountOutsideSkarmfriTid() {
         LockRules.Snapshot s = rules();
         s.lockTimes = new ArrayList<>();

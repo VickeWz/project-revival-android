@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  clockToMinutes, describeDowntime, downtimeLength, downtimeNow, formatWhen, isValidDowntime, minutesUntil, toNativeDowntimes, toNativeLimits,
+  appRuleKind, clockToMinutes, describeDowntime, downtimeLength, downtimeNow, formatWhen, isValidDowntime, minutesUntil, toNativeAppRules, toNativeDowntimes, toNativeLimits,
 } from "@/lib/device-rules";
 
 const everyDay = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -84,5 +84,34 @@ describe("app limits for the iPhone", () => {
   it("counts whole minutes until the next downtime", () => {
     expect(minutesUntil(10 * 60000 + 59000, 0)).toBe(10);
     expect(minutesUntil(0, 5000)).toBe(0);
+  });
+});
+
+describe("Alltid öppna and Aldrig öppna", () => {
+  const row = (category: string, apps: string[], is_enabled = true) =>
+    ({ id: category, app_name: category, daily_limit_minutes: 0, is_enabled, app_packages: apps, category });
+
+  it("tells limits and the two lists apart", () => {
+    expect(appRuleKind({ category: "allow" })).toBe("allow");
+    expect(appRuleKind({ category: "block" })).toBe("block");
+    expect(appRuleKind({ category: "Other" })).toBe("limit");
+    expect(appRuleKind({})).toBe("limit");
+  });
+
+  it("joins both parents' lists, and an app in both is never open", () => {
+    expect(toNativeAppRules([
+      row("allow", ["com.whatsapp", "com.android.settings"]),
+      row("allow", ["com.spotify.music"]),
+      row("block", ["com.android.settings", "com.zhiliaoapp.musically"]),
+      row("block", ["com.roblox.client"], false),
+      { id: "l", app_name: "Spel", daily_limit_minutes: 30, is_enabled: true, app_packages: ["com.roblox.client"] },
+    ])).toEqual({ allow: ["com.spotify.music", "com.whatsapp"], block: ["com.android.settings", "com.zhiliaoapp.musically"] });
+  });
+
+  it("never sends the lists as daily limits", () => {
+    expect(toNativeLimits([
+      { ...row("allow", ["com.whatsapp"]), daily_limit_minutes: 30 },
+      { id: "l", app_name: "Spel", daily_limit_minutes: 30, is_enabled: true, category: "Other" },
+    ])).toEqual([{ id: "l", minutes: 30 }]);
   });
 });

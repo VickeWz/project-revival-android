@@ -59,7 +59,9 @@ export function ChildDetail({ child, refreshKey, onBack, onGive, onRemove }: Chi
       supabase.from("downtime_schedules").select("start_time, end_time, days_enabled, is_enabled")
         .eq("parent_id", profile.id).eq("child_id", child.id).maybeSingle(),
       supabase.from("app_limits").select("id", { count: "exact", head: true })
-        .eq("parent_id", profile.id).eq("child_id", child.id).eq("is_enabled", true),
+        .eq("parent_id", profile.id).eq("child_id", child.id).eq("is_enabled", true)
+        // "Alltid öppna" and "Aldrig öppna" live in the same table but are not limits.
+        .not("category", "in", '("allow","block")'),
     ]).then(([downtime, limits]) => {
       if (!cancelled) setRules({ downtime: downtime.data ?? null, limits: limits.count ?? 0 });
     });

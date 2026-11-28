@@ -63,12 +63,14 @@ public class GameRunScreenTimePlugin extends Plugin {
         for (LockRules.Limit limit : rules.limits) {
             Set<String> apps = selections.get(limit.id);
             int count = apps == null ? 0 : apps.size();
-            boolean reached = count > 0 && UsageTracker.usedToday(getContext(), apps, now, USAGE_MAX_AGE_MS) >= limit.minutes * 60_000L;
+            long used = count > 0 ? UsageTracker.usedToday(getContext(), apps, now, USAGE_MAX_AGE_MS) : 0;
             JSObject item = new JSObject();
             item.put("id", limit.id);
             item.put("minutes", limit.minutes);
             item.put("selectionCount", count);
-            item.put("reached", reached);
+            item.put("reached", count > 0 && used >= limit.minutes * 60_000L);
+            // Whole minutes used today, for Hem ("12 av 30 min").
+            item.put("usedMinutes", (int) (used / 60_000L));
             limits.put(item);
         }
         boolean service = serviceOn();
@@ -96,6 +98,7 @@ public class GameRunScreenTimePlugin extends Plugin {
         p.put("lockEndsAt", lockEnd == null ? 0 : lockEnd);
         p.put("nextLockAt", nextLock == null ? 0 : nextLock);
         p.put("lockTimesJson", state.lockTimesJson());
+        p.put("appRulesJson", state.appRulesJson());
         p.put("limitsJson", state.limitsJson());
         p.put("deviceId", state.deviceId());
         p.put("expiresAt", rules.expiresAt);
@@ -333,6 +336,29 @@ public class GameRunScreenTimePlugin extends Plugin {
         }
         state.saveLockTimes(json);
         // Locks or opens the app in front at once, and tells the child when skärmfri tid starts or ends.
+        GameRunBlockerService.refresh();
+        call.resolve(payload());
+    }
+
+    // MARK: - Alltid öppna / Aldrig öppna
+
+    /**
+     * Apps a parent chose in the parent app. options.json = { allow: [package names], block: [package names] }:
+     * "allow" apps are never locked (app limits still count), "block" apps are never open. Needs only the lock service.
+     */
+    @PluginMethod
+    public void setAppRules(PluginCall call) {
+        if (!serviceOn()) {
+            call.reject("Slå på skärmtidslåset först.");
+            return;
+        }
+        String json = call.getString("json");
+        if (ScreenTimeState.parseAppRules(json) == null) {
+            call.reject("Ogiltiga appval.");
+            return;
+        }
+        state.saveAppRules(json);
+        // Locks or opens the app in front at once.
         GameRunBlockerService.refresh();
         call.resolve(payload());
     }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Loader2, Plus, Timer, Trash2 } from "lucide-react";
+import { Ban, Loader2, Plus, ShieldCheck, Timer, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,7 +10,7 @@ import { AppScreen } from "@/components/layout/AppScreen";
 import { MinutePicker } from "@/components/MinutePicker";
 import { ChildAppPicker, describeApps } from "@/components/parent/ChildAppPicker";
 import { loadChildApps, type ChildApp } from "@/lib/child-apps";
-import { cleanPackages } from "@/lib/device-rules";
+import { APP_LIST_NAMES, appRuleKind, cleanPackages } from "@/lib/device-rules";
 import { untypedFrom } from "@/lib/untyped-db";
 import { useNavigate, useSearchParams } from "@/lib/router-compat";
 import { supabase } from "@/integrations/supabase/client";
@@ -24,17 +24,27 @@ interface AppLimit {
   is_enabled: boolean;
   /** Apps picked here (Android); empty when they are chosen on the phone. */
   app_packages?: string[] | null;
+  /** "allow" = Alltid öppna, "block" = Aldrig öppna, otherwise a daily limit. */
+  category?: string | null;
 }
+type AppList = "allow" | "block";
 
 const SUGGESTIONS = ["Sociala medier", "Spel", "Video", "Webben"];
-const MIN_MINUTES = 5;
+const MIN_MINUTES = 1;
 const MAX_MINUTES = 240;
 const genitive = (name: string) => (/[sxz]$/i.test(name) ? name : `${name}s`);
 
+const LISTS: Record<AppList, { icon: typeof ShieldCheck; text: string; empty: string }> = {
+  allow: { icon: ShieldCheck, text: "Låses aldrig, inte heller under skärmfri tid. En appgräns gäller ändå.", empty: "Inga appar" },
+  block: { icon: Ban, text: "Spärrade hela tiden, även när barnet låser upp med skärmtid.", empty: "Inga appar" },
+};
+
 /**
- * Appgränser for one child (?childId=): a name and minutes per day. When the child has Android, the
- * parent picks the apps right here from the list the phone shares (child_apps), and the phone applies
- * them at once. On iPhone the apps are chosen on the phone with a parent code (Apple keeps them there).
+ * Appgränser for one child (?childId=): daily limits (a name, apps and minutes per day), and two lists,
+ * "Alltid öppna" (never locked) and "Aldrig öppna" (never open). When the child has Android, the parent
+ * picks the apps right here from the list the phone shares (child_apps), and the phone applies them at
+ * once. On iPhone the apps of a limit are chosen on the phone with a parent code (Apple keeps them
+ * there), and the two lists are not available. All of it lives in app_limits (category "allow"/"block").
  */
 export default function AppLimits() {
   const navigate = useNavigate();
@@ -43,9 +53,11 @@ export default function AppLimits() {
   const { profile } = useAuth();
 
   const [limits, setLimits] = useState<AppLimit[]>([]);
+  const [lists, setLists] = useState<Record<AppList, AppLimit | null>>({ allow: null, block: null });
   const [loading, setLoading] = useState(true);
   const [childName, setChildName] = useState("");
   const [editing, setEditing] = useState<AppLimit | "new" | null>(null);
+  const [listEditing, setListEditing] = useState<AppList | null>(null);
   const [name, setName] = useState("");
   const [minutes, setMinutes] = useState(30);
   const [saving, setSaving] = useState(false);
@@ -62,7 +74,12 @@ export default function AppLimits() {
       .eq("parent_id", profile.id)
       .eq("child_id", childId)
       .order("created_at", { ascending: true });
-    setLimits((data ?? []) as AppLimit[]);
+    const rows = (data ?? []) as AppLimit[];
+    setLimits(rows.filter((row) => appRuleKind(row) === "limit"));
+    setLists({
+      allow: rows.find((row) => appRuleKind(row) === "allow") ?? null,
+      block: rows.find((row) => appRuleKind(row) === "block") ?? null,
+    });
     setLoading(false);
   }, [profile?.id, childId]);
 
@@ -85,6 +102,11 @@ export default function AppLimits() {
     setSelected(limit === "new" ? [] : cleanPackages(limit.app_packages));
   };
 
+  const openList = (list: AppList) => {
+    setListEditing(list);
+    setSelected(cleanPackages(lists[list]?.app_packages));
+  };
+
   // Picking apps fills in the name until the parent writes one of their own.
   const pick = (next: string[]) => {
     const before = describeApps(selected, apps).slice(0, 40);
@@ -97,6 +119,10 @@ export default function AppLimits() {
     const trimmed = name.trim();
     if (!trimmed || trimmed.length > 40) {
       toast.error("Ge gränsen ett namn, högst 40 tecken.");
+      return;
+    }
+    if (trimmed === APP_LIST_NAMES.allow || trimmed === APP_LIST_NAMES.block) {
+      toast.error("Välj ett annat namn för gränsen.");
       return;
     }
     if (canPick && selected.length === 0) {
@@ -128,13 +154,49 @@ export default function AppLimits() {
     void fetchLimits();
   };
 
+  /** Saves "Alltid öppna" or "Aldrig öppna"; an app can only be in one of them. */
+  const saveList = async () => {
+    if (!profile?.id || !childId || !listEditing || saving) return;
+    const list = listEditing;
+    const other: AppList = list === "allow" ? "block" : "allow";
+    const packages = cleanPackages(selected);
+    setSaving(true);
+    const existing = lists[list];
+    const { error } = existing
+      ? await untypedFrom("app_limits").update({ app_packages: packages, is_enabled: true }).eq("id", existing.id)
+      : await untypedFrom("app_limits").insert({
+          parent_id: profile.id, child_id: childId, app_name: APP_LIST_NAMES[list], category: list, daily_limit_minutes: 0, is_enabled: true, app_packages: packages,
+        });
+    const otherRow = lists[other];
+    const otherPackages = cleanPackages(otherRow?.app_packages);
+    const rest = otherPackages.filter((pkg) => !packages.includes(pkg));
+    const moved = !error && otherRow && rest.length !== otherPackages.length
+      ? (await untypedFrom("app_limits").update({ app_packages: rest }).eq("id", otherRow.id)).error
+      : null;
+    setSaving(false);
+    if (error || moved) {
+      toast.error(`Kunde inte spara ${APP_LIST_NAMES[list].toLowerCase()}.`);
+      void fetchLimits();
+      return;
+    }
+    toast.success(`${APP_LIST_NAMES[list]} är sparade`, {
+      description: packages.length ? `${describeApps(packages, apps)}. Gäller direkt på ${phone}.` : `Inga appar. Gäller direkt på ${phone}.`,
+    });
+    setListEditing(null);
+    void fetchLimits();
+  };
+
   const toggle = async (limit: AppLimit, enabled: boolean) => {
     setLimits((prev) => prev.map((l) => (l.id === limit.id ? { ...l, is_enabled: enabled } : l)));
     const { error } = await supabase.from("app_limits").update({ is_enabled: enabled }).eq("id", limit.id);
     if (error) {
       toast.error("Kunde inte ändra gränsen.");
       void fetchLimits();
+      return;
     }
+    toast.success(enabled ? `${limit.app_name} är på` : `${limit.app_name} är av`, {
+      description: enabled ? `${limit.daily_limit_minutes} min per dag på ${phone}.` : `Apparna har ingen gräns på ${phone} längre.`,
+    });
   };
 
   const remove = async (limit: AppLimit) => {
@@ -151,7 +213,8 @@ export default function AppLimits() {
   return (
     <AppScreen nav={false} back={{ label: childName || "Tillbaka", onClick: back }} title="Appgränser">
       <p className="-mt-4 text-muted-foreground">
-        Begränsa till exempel sociala medier till 30 minuter om dagen. Gränsen gäller även när telefonen är upplåst med intjänad tid.
+        Begränsa till exempel sociala medier till 30 minuter om dagen. När tiden är slut låses apparna resten av dagen,
+        även när telefonen är upplåst med intjänad tid.
       </p>
 
       {loading ? (
@@ -191,14 +254,51 @@ export default function AppLimits() {
         Lägg till gräns
       </Button>
 
+      {!loading && (
+        <section aria-labelledby="app-lists" className="space-y-2.5">
+          <h2 id="app-lists" className="ml-1 text-xs font-extrabold uppercase tracking-wider text-muted-foreground">Alltid och aldrig</h2>
+          <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
+            {(["allow", "block"] as const).map((list) => {
+              const { icon: Icon, text, empty } = LISTS[list];
+              const chosen = describeApps(cleanPackages(lists[list]?.app_packages), apps);
+              return (
+                <li key={list}>
+                  <button
+                    type="button"
+                    disabled={!canPick}
+                    onClick={() => openList(list)}
+                    className="flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left disabled:opacity-60"
+                  >
+                    <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-muted">
+                      <Icon className={cn("h-5 w-5", list === "block" ? "text-destructive" : "text-primary")} />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-semibold">{APP_LIST_NAMES[list]}</span>
+                      <span className="block truncate text-sm text-muted-foreground">{chosen || empty}</span>
+                      <span className="block text-xs text-muted-foreground">{text}</span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          {!canPick && (
+            <p className="ml-1 text-sm text-muted-foreground">
+              Fungerar när barnet har Android: {phone}s appar visas här när GameRun har öppnats på den.
+            </p>
+          )}
+        </section>
+      )}
+
       <ul className="space-y-1.5 rounded-2xl border border-border bg-card p-4 text-sm text-muted-foreground">
         {canPick ? (
-          <li>• Du väljer apparna här bland apparna på {phone}. Ändringar gäller direkt när telefonen är på.</li>
+          <li>• Du väljer apparna här bland apparna på {phone}. Ändringar gäller inom några sekunder när GameRun är igång där.</li>
         ) : (
           <li>• Apparna för varje gräns väljs på {phone} under Hem → Ändra appar och lås, med en kod från dig. Har barnet Android visas telefonens appar här när GameRun har öppnats på den.</li>
         )}
         <li>• När tiden är slut spärras apparna resten av dagen. De öppnas igen vid midnatt.</li>
-        <li>• Ändrar du en gräns eller apparna börjar dagens användning räknas från noll.</li>
+        <li>• Aldrig öppna går före allt annat. Inställningar är en app som alla andra och kan läggas i listorna.</li>
+        <li>• På iPhone börjar dagens användning räknas från noll när du ändrar en gräns.</li>
       </ul>
 
       <Drawer open={editing !== null} onOpenChange={(next) => { if (!next) setEditing(null); }}>
@@ -258,6 +358,28 @@ export default function AppLimits() {
                 </Button>
               )}
             </div>
+          </div>
+        </DrawerContent>
+      </Drawer>
+
+      <Drawer open={listEditing !== null} onOpenChange={(next) => { if (!next) setListEditing(null); }}>
+        <DrawerContent className="border-border bg-card">
+          <div className="mx-auto w-full max-w-lg space-y-6 px-5 bottom-bar-safe">
+            <DrawerHeader className="px-0 text-left">
+              <DrawerTitle className="font-display text-xl">{listEditing ? APP_LIST_NAMES[listEditing] : ""}</DrawerTitle>
+              <DrawerDescription>{listEditing ? LISTS[listEditing].text : ""}</DrawerDescription>
+            </DrawerHeader>
+            <div className="space-y-2">
+              <div className="flex items-baseline justify-between">
+                <Label className="font-semibold text-foreground">Appar på {phone}</Label>
+                <span className="text-sm text-muted-foreground">{selected.length} {selected.length === 1 ? "vald" : "valda"}</span>
+              </div>
+              <ChildAppPicker apps={apps} selected={selected} onChange={setSelected} disabled={saving} />
+            </div>
+            <Button className="h-14 w-full text-base" onClick={() => void saveList()} disabled={saving}>
+              {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+              Spara
+            </Button>
           </div>
         </DrawerContent>
       </Drawer>

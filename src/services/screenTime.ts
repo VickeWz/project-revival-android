@@ -2,7 +2,8 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
 import { supabase } from '@/integrations/supabase/client';
 import { activateEarnedTime, screenTimeSession, type LockMode, type LockStatus, type ScreenTimeSession } from '@/lib/screen-time';
 
-export interface NativeLimitStatus { id: string; minutes: number; selectionCount: number; reached: boolean }
+/** usedMinutes: whole minutes used today (Android only). */
+export interface NativeLimitStatus { id: string; minutes: number; selectionCount: number; reached: boolean; usedMinutes?: number }
 
 export interface ScreenTimeStatus extends LockStatus {
   deviceId: string; expiresAt: number; sessionId: string; configured: boolean;
@@ -22,7 +23,7 @@ export interface ScreenTimeStatus extends LockStatus {
   usageAccess?: boolean;
   /** Android only: the app the lock last sent the child away from (its name), why, and when (ms). */
   blockedApp?: string;
-  blockedReason?: 'locked' | 'downtime' | 'limit' | 'settings' | '';
+  blockedReason?: 'locked' | 'downtime' | 'limit' | 'blocked' | 'settings' | '';
   blockedAt?: number;
   /**
    * Android only: skärmfri tid. lockActive is whether the lock applies now (outside the parents' times
@@ -32,6 +33,8 @@ export interface ScreenTimeStatus extends LockStatus {
   lockEndsAt?: number;
   nextLockAt?: number;
   lockTimesJson?: string;
+  /** Android only: "Alltid öppna" / "Aldrig öppna" as last sent with setAppRules. */
+  appRulesJson?: string;
 }
 interface ScreenTimePlugin {
   status(): Promise<ScreenTimeStatus>;
@@ -45,6 +48,8 @@ interface ScreenTimePlugin {
   setDowntime(options: { json: string }): Promise<ScreenTimeStatus>;
   /** Android only: skärmfri tid, the times the lock applies (NativeDowntime[]); [] when it is off. */
   setLockTimes(options: { json: string }): Promise<ScreenTimeStatus>;
+  /** Android only: json = NativeAppRules ({ allow, block } package names) from src/lib/device-rules.ts. */
+  setAppRules(options: { json: string }): Promise<ScreenTimeStatus>;
   /** json: NativeLimit[]. Restarts today's usage counting, so call it only when limits changed. */
   setLimits(options: { json: string }): Promise<ScreenTimeStatus>;
   selectLimitApps(options: { limitId: string; name: string }): Promise<ScreenTimeStatus>;

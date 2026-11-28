@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { supabase } from "@/integrations/supabase/client";
-import { toNativeDowntimes, toNativeLimits, type LimitRow } from "@/lib/device-rules";
+import { appRuleKind, toNativeAppRules, toNativeDowntimes, toNativeLimits, type LimitRow } from "@/lib/device-rules";
 import { screenTimePlugin, type NativeLimitStatus, type ScreenTimeStatus } from "@/services/screenTime";
 
 export interface LimitInfo {
@@ -10,6 +10,8 @@ export interface LimitInfo {
   minutes: number;
   selectionCount: number;
   reached: boolean;
+  /** Whole minutes used today (Android), 0 when unknown. */
+  usedMinutes: number;
 }
 
 // Realtime pushes a parent's change at once; this poll is the fallback (and catches deletions).
@@ -69,8 +71,15 @@ export function useDeviceRules(profileId: string | undefined, status: ScreenTime
         }
         // A failed app-limit read must not prevent turning skärmfri tid off or on.
         if (limits.error) throw limits.error;
-        setRows((limits.data ?? []) as LimitRow[]);
-        const limitsJson = JSON.stringify(toNativeLimits((limits.data ?? []) as LimitRow[]));
+        const appRows = (limits.data ?? []) as LimitRow[];
+        const limitRows = appRows.filter((row) => appRuleKind(row) === "limit");
+        setRows(limitRows);
+        // "Alltid öppna" and "Aldrig öppna" (Android): need only the lock service.
+        if (android) {
+          const rulesJson = JSON.stringify(toNativeAppRules(appRows));
+          if (rulesJson !== (statusRef.current?.appRulesJson ?? "")) apply(await screenTimePlugin.setAppRules({ json: rulesJson }));
+        }
+        const limitsJson = JSON.stringify(toNativeLimits(limitRows));
         // App limits need usage access (Android's second switch); skärmfri tid does not.
         if (statusRef.current?.authorized && limitsJson !== (statusRef.current?.limitsJson ?? "")) {
           apply(await screenTimePlugin.setLimits({ json: limitsJson }));
@@ -113,6 +122,7 @@ export function useDeviceRules(profileId: string | undefined, status: ScreenTime
       minutes: row.daily_limit_minutes,
       selectionCount: native.get(row.id)?.selectionCount ?? 0,
       reached: native.get(row.id)?.reached ?? false,
+      usedMinutes: native.get(row.id)?.usedMinutes ?? 0,
     }))
     .sort((a, b) => a.name.localeCompare(b.name, "sv"));
 

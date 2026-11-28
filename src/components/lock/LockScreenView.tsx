@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Check, Clock, HandHeart, Home, Hourglass, Lock, Moon, Settings, type LucideIcon } from "lucide-react";
+import { Ban, Check, Clock, HandHeart, Home, Hourglass, Lock, Moon, Settings, type LucideIcon } from "lucide-react";
 import { TimeRequestChoices } from "@/components/TimeRequestChoices";
 import { formatMinutes, type LockMessage, type LockReason, type RequestChoice } from "@/lib/lock-screen";
 import { cn } from "@/lib/utils";
@@ -21,7 +21,7 @@ export interface LockScreenViewProps {
   onGoToGameRun: () => void;
 }
 
-const ICONS: Record<LockReason, LucideIcon> = { locked: Lock, limit: Hourglass, downtime: Moon, settings: Settings };
+const ICONS: Record<LockReason, LucideIcon> = { locked: Lock, limit: Hourglass, downtime: Moon, blocked: Ban, settings: Settings };
 const glass = "bg-white/[0.08] ring-1 ring-inset ring-white/[0.14] backdrop-blur-xl";
 const safeTop = "pt-[calc(var(--safe-area-inset-top,env(safe-area-inset-top))+1rem)]";
 const safeBottom = "pb-[calc(var(--safe-area-inset-bottom,env(safe-area-inset-bottom))+1.25rem)]";

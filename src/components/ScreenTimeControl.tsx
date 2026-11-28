@@ -136,6 +136,22 @@ export function ScreenTimeControl() {
           </div>
         )}
 
+        {/* Today's app limits, so the child (and a parent testing) sees them count and lock. */}
+        {available && status?.authorized && limits.length > 0 && (
+          <ul aria-label="Appgränser i dag" className="space-y-1 rounded-2xl bg-muted/40 px-4 py-3 text-sm">
+            {limits.map((limit) => (
+              <li key={limit.id} className="flex items-center justify-between gap-3">
+                <span className="min-w-0 truncate text-muted-foreground">{limit.name}</span>
+                <span className={cn('shrink-0 tabular-nums', limit.reached ? 'font-semibold text-destructive' : 'text-foreground')}>
+                  {limit.selectionCount === 0 ? 'Inga appar valda'
+                    : limit.reached ? 'Slut för i dag'
+                    : `${Math.min(limit.usedMinutes, limit.minutes)} av ${limit.minutes} min`}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+
         {syncError && available && (status?.authorized || status?.accessibilityEnabled) && <p className="text-xs text-destructive">{syncError}</p>}
         {/* Shows that a parent's change has reached this phone: it updates within seconds. */}
         {!syncError && available && syncedAt > 0 && status?.lockActive !== undefined && (

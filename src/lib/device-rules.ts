@@ -29,9 +29,39 @@ export interface LimitRow {
   is_enabled: boolean;
   /** Android package names the parent picked in the parent app; empty when chosen on the phone. */
   app_packages?: string[] | null;
+  /** "allow" = Alltid öppna, "block" = Aldrig öppna; anything else is a daily limit. */
+  category?: string | null;
 }
 /** `apps` only when a parent picked apps in the parent app; the phone's own choice is used otherwise. */
 export interface NativeLimit { id: string; minutes: number; apps?: string[] }
+
+/**
+ * An app_limits row is a daily limit, or one of a parent's two app lists (category "allow" or "block",
+ * one row per parent and child, minutes 0): "Alltid öppna" apps are never locked (their app limits still
+ * count) and "Aldrig öppna" apps are never open, not even while unlocked. Android only: the apps are
+ * package names from the child's phone.
+ */
+export type AppRuleKind = "limit" | "allow" | "block";
+export const APP_LIST_NAMES = { allow: "Alltid öppna", block: "Aldrig öppna" } as const;
+
+export function appRuleKind(row: { category?: string | null }): AppRuleKind {
+  return row.category === "allow" ? "allow" : row.category === "block" ? "block" : "limit";
+}
+
+export interface NativeAppRules { allow: string[]; block: string[] }
+
+/** Both parents' lists together; an app in both is never open. */
+export function toNativeAppRules(rows: readonly LimitRow[]): NativeAppRules {
+  const allow = new Set<string>();
+  const block = new Set<string>();
+  for (const row of rows) {
+    const kind = appRuleKind(row);
+    if (!row.is_enabled || kind === "limit") continue;
+    for (const pkg of cleanPackages(row.app_packages)) (kind === "allow" ? allow : block).add(pkg);
+  }
+  for (const pkg of block) allow.delete(pkg);
+  return { allow: [...allow].sort(), block: [...block].sort() };
+}
 
 /** An Android package name such as "com.zhiliaoapp.musically". */
 const PACKAGE_NAME = /^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)+$/;
@@ -74,7 +104,7 @@ export function toNativeDowntimes(rows: readonly DowntimeRow[]): NativeDowntime[
 
 export function toNativeLimits(rows: readonly LimitRow[]): NativeLimit[] {
   return rows
-    .filter((row) => row.is_enabled && Number.isInteger(row.daily_limit_minutes)
+    .filter((row) => row.is_enabled && appRuleKind(row) === "limit" && Number.isInteger(row.daily_limit_minutes)
       && row.daily_limit_minutes >= MIN_LIMIT_MINUTES && row.daily_limit_minutes <= MAX_LIMIT_MINUTES)
     .map((row): NativeLimit => {
       const apps = cleanPackages(row.app_packages);

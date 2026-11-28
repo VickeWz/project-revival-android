@@ -4,8 +4,11 @@ import { lockReady, remainingSeconds, type LockStatus } from "@/lib/screen-time"
 export const REQUEST_CHOICES = [5, 10, 15] as const;
 export type RequestChoice = (typeof REQUEST_CHOICES)[number];
 
-/** Why the lock sent the child to GameRun (Android reports it; otherwise "locked"). */
-export type LockReason = "locked" | "downtime" | "limit" | "settings";
+/**
+ * Why the lock sent the child to GameRun (Android reports it; otherwise "locked"). "blocked": the app is
+ * in a parent's "Aldrig öppna"; "settings": an uninstall dialog (Settings itself is an ordinary app).
+ */
+export type LockReason = "locked" | "downtime" | "limit" | "blocked" | "settings";
 
 /** How long after the lock sent the child away the lock screen still names that app (ms). */
 export const BLOCKED_APP_MAX_AGE_MS = 60_000;
@@ -32,7 +35,7 @@ export function recentlyBlocked(
   if (!status?.blockedApp || !status.blockedAt) return null;
   const age = now - status.blockedAt;
   if (age < 0 || age > BLOCKED_APP_MAX_AGE_MS) return null;
-  const reason = (["locked", "downtime", "limit", "settings"] as const).find((r) => r === status.blockedReason) ?? "locked";
+  const reason = (["locked", "downtime", "limit", "blocked", "settings"] as const).find((r) => r === status.blockedReason) ?? "locked";
   return { app: status.blockedApp, reason };
 }
 
@@ -53,7 +56,14 @@ export function lockMessage({ app, reason, balance, downtime, downtimeUntil = nu
   downtimeUntil?: string | null;
 }): LockMessage {
   if (reason === "settings") {
-    return { reason, title: "Inställningar är låsta", text: "En förälder kan öppna dem i GameRun med sin kod." };
+    return { reason, title: "Avinstallation är spärrad", text: "En förälder kan öppna Inställningar i GameRun med sin kod." };
+  }
+  if (reason === "blocked") {
+    return {
+      reason,
+      title: app ? `${app} är spärrad` : "Appen är spärrad",
+      text: "En förälder har valt att appen aldrig ska vara öppen. Den går inte att låsa upp med skärmtid.",
+    };
   }
   if (downtime || reason === "downtime") {
     return {

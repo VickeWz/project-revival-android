@@ -76,6 +76,9 @@ final class LockRules {
         String mode = MODE_ALL;
         Set<String> blocked = new HashSet<>();
         Set<String> allowed = new HashSet<>();
+        /** Apps a parent chose in the parent app: "Alltid öppna" (never locked) and "Aldrig öppna" (never unlocked). */
+        Set<String> parentAllowed = new HashSet<>();
+        Set<String> parentBlocked = new HashSet<>();
         /** End of the unlock window in ms, 0 when there is none. */
         long expiresAt;
         List<Downtime> downtimes = new ArrayList<>();
@@ -103,6 +106,8 @@ final class LockRules {
         static final int LOCKED = 1;
         static final int DOWNTIME = 2;
         static final int LIMIT = 3;
+        /** A parent chose that this app is never open ("Aldrig öppna"). */
+        static final int BLOCKED = 4;
         static final Verdict ALLOW = new Verdict(OPEN, 0);
 
         final int kind;
@@ -115,21 +120,28 @@ final class LockRules {
         }
     }
 
-    /** Whether the app `pkg` may be on screen at `now`. Never called for GameRun or system screens. */
+    /**
+     * Whether the app `pkg` may be on screen at `now`. Never called for GameRun or system screens.
+     * In order: "Aldrig öppna" (always locked), app limits (also while unlocked and outside skärmfri tid),
+     * "Alltid öppna" and the phone's always-allowed apps (never locked otherwise), downtime, skärmfri tid
+     * (outside it everything is open), an unlock window, and the lock mode.
+     */
     static Verdict decide(Snapshot s, String pkg, long now, Usage usage) {
+        if (s.parentBlocked.contains(pkg)) return new Verdict(Verdict.BLOCKED, 0);
         for (Limit limit : s.limits) {
             Set<String> apps = s.limitApps.get(limit.id);
             if (apps == null || !apps.contains(pkg)) continue;
             if (usage.usedMillis(apps) >= limit.minutes * 60_000L) return new Verdict(Verdict.LIMIT, startOfNextDay(now));
         }
+        boolean alwaysOpen = s.allowed.contains(pkg) || s.parentAllowed.contains(pkg);
         Long downtimeEnd = downtimeEnd(s.downtimes, now);
         if (downtimeEnd != null) {
-            return s.allowed.contains(pkg) ? Verdict.ALLOW : new Verdict(Verdict.DOWNTIME, downtimeEnd);
+            return alwaysOpen ? Verdict.ALLOW : new Verdict(Verdict.DOWNTIME, downtimeEnd);
         }
         // Outside skärmfri tid (or when a parent turned it off) every app is open; app limits still count.
         if (!lockActive(s, now)) return Verdict.ALLOW;
         if (s.expiresAt > now) return Verdict.ALLOW;
-        boolean locked = MODE_SELECTED.equals(s.mode) ? s.blocked.contains(pkg) : !s.allowed.contains(pkg);
+        boolean locked = MODE_SELECTED.equals(s.mode) ? s.blocked.contains(pkg) && !s.parentAllowed.contains(pkg) : !alwaysOpen;
         return locked ? new Verdict(Verdict.LOCKED, 0) : Verdict.ALLOW;
     }
 

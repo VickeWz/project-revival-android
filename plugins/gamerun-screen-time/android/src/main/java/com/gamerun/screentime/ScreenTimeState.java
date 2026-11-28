@@ -132,7 +132,7 @@ final class ScreenTimeState {
 
     // MARK: - Last locked app (shown on GameRun's lock screen)
 
-    /** reason: "locked", "downtime", "limit" or "settings". */
+    /** reason: "locked", "downtime", "limit", "blocked" (Aldrig öppna) or "settings" (an uninstall dialog). */
     void rememberBlocked(String label, String reason, long at) {
         prefs.edit().putString("blockedApp", label).putString("blockedReason", reason).putLong("blockedAt", at).apply();
     }
@@ -202,6 +202,51 @@ final class ScreenTimeState {
         } catch (JSONException e) {
             return null;
         }
+    }
+
+    // MARK: - Alltid öppna / Aldrig öppna (apps a parent chose in the parent app)
+
+    static final class AppRules {
+        final Set<String> allow = new HashSet<>();
+        final Set<String> block = new HashSet<>();
+    }
+
+    /** Exactly what JavaScript last sent with setAppRules, "" before the first time. */
+    String appRulesJson() {
+        return prefs.getString("appRulesJson", "");
+    }
+
+    void saveAppRules(String json) {
+        prefs.edit().putString("appRulesJson", json).commit();
+    }
+
+    AppRules appRules() {
+        AppRules rules = parseAppRules(appRulesJson());
+        return rules == null ? new AppRules() : rules;
+    }
+
+    /** Parses { allow: [package names], block: [package names] }. Null when anything is invalid. */
+    static AppRules parseAppRules(String json) {
+        if (json == null || json.isEmpty()) return null;
+        try {
+            JSONObject object = new JSONObject(json);
+            AppRules rules = new AppRules();
+            if (!readPackages(object.optJSONArray("allow"), rules.allow) || !readPackages(object.optJSONArray("block"), rules.block)) return null;
+            return rules;
+        } catch (JSONException e) {
+            return null;
+        }
+    }
+
+    private static boolean readPackages(JSONArray array, Set<String> into) throws JSONException {
+        if (array == null) return true;
+        if (array.length() > 500) return false;
+        for (int i = 0; i < array.length(); i++) {
+            String pkg = array.getString(i);
+            if (pkg.length() > 255 || !PACKAGE_PATTERN.matcher(pkg).matches()) return false;
+            into.add(pkg);
+        }
+        return true;
     }
 
     // MARK: - Appgränser (daily limits)
@@ -304,6 +349,9 @@ final class ScreenTimeState {
         s.expiresAt = expiresAt();
         s.downtimes = downtimes();
         s.lockTimes = lockTimes();
+        AppRules app = appRules();
+        s.parentAllowed = app.allow;
+        s.parentBlocked = app.block;
         s.limits = limits();
         s.limitApps = limitSelections();
         return s;
