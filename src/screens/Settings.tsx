@@ -3,6 +3,7 @@ import { ChevronRight, Clock, Heart, HelpCircle, LogOut, Shield, Target, User } 
 import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
 import { AppScreen } from "@/components/layout/AppScreen";
+import { ThemeChoice } from "@/components/ThemeChoice";
 import { ActivityGoalModal } from "@/components/settings/ActivityGoalModal";
 import { useAuth } from "@/hooks/useAuth";
 import { useActivityGoal } from "@/hooks/useActivityGoal";
@@ -85,6 +86,8 @@ export default function Settings() {
           <Row icon={<User className="h-5 w-5" />} title="Namn" description={profile?.display_name ?? ""} />
         </Group>
       )}
+
+      <ThemeChoice />
 
       <Group title="Support">
         <Row icon={<Shield className="h-5 w-5" />} title="Integritet" onClick={() => navigate("/privacy-policy")} />

@@ -36,7 +36,7 @@ export function LockScreenView({ message, balance, request, onGoToGameRun }: Loc
   const Icon = ICONS[message.reason];
 
   return (
-    <div className="relative flex h-full w-full select-none flex-col overflow-hidden bg-background text-white">
+    <div className="dark relative flex h-full w-full select-none flex-col overflow-hidden bg-background text-white">
       <Wallpaper />
 
       <p className={cn("relative text-center text-xs font-bold uppercase tracking-[0.2em] text-white/45", safeTop)}>GameRun</p>

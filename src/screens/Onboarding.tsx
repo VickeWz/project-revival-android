@@ -111,12 +111,12 @@ export default function Onboarding() {
     <div className="min-h-screen bg-background flex flex-col items-center justify-center p-6 relative overflow-hidden">
       {/* Background orbs */}
       <motion.div
-        className="absolute top-20 left-10 w-72 h-72 rounded-full gradient-activity opacity-20 blur-3xl"
+        className="absolute top-20 left-10 hidden dark:block w-72 h-72 rounded-full gradient-activity opacity-20 blur-3xl"
         animate={{ x: [0, 50, 0], y: [0, 30, 0] }}
         transition={{ duration: 8, repeat: Infinity, ease: "easeInOut" }}
       />
       <motion.div
-        className="absolute bottom-20 right-10 w-96 h-96 rounded-full gradient-reward opacity-20 blur-3xl"
+        className="absolute bottom-20 right-10 hidden dark:block w-96 h-96 rounded-full gradient-reward opacity-20 blur-3xl"
         animate={{ x: [0, -40, 0], y: [0, -20, 0] }}
         transition={{ duration: 10, repeat: Infinity, ease: "easeInOut" }}
       />

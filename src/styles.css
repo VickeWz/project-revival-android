@@ -74,13 +74,70 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
-  --font-display: "Space Grotesk", sans-serif;
-  --font-body: "Nunito", sans-serif;
+  /* Per look: the phone's own typeface in the light look, Space Grotesk / Nunito in the dark one. */
+  --font-display: var(--app-font-display);
+  --font-body: var(--app-font-body);
   /* The phone's own typeface (Roboto on Android, SF on iPhone) for the lock screen's clock and widgets. */
   --font-clock: system-ui, -apple-system, "Roboto", "Segoe UI", sans-serif;
 }
 
+/*
+ * Ljust (the default): white like Apple's own apps, Strava and Notion. Black text, hairline grey borders
+ * instead of glows, Apple blue for the balance, a darker green for earning (readable on white), and the
+ * phone's own typeface. The earlier dark look is the .dark block below; Inställningar → Utseende switches
+ * between them (src/lib/theme.ts puts the class "dark" on <html>).
+ */
 :root {
+  color-scheme: light;
+  --background: hsl(0 0% 100%);
+  --foreground: hsl(240 6% 10%);
+  --card: hsl(0 0% 100%);
+  --card-foreground: hsl(240 6% 10%);
+  --popover: hsl(0 0% 100%);
+  --popover-foreground: hsl(240 6% 10%);
+  --primary: hsl(211 100% 50%);
+  --primary-foreground: hsl(0 0% 100%);
+  --secondary: hsl(211 100% 96%);
+  --secondary-foreground: hsl(211 100% 40%);
+  --muted: hsl(240 5% 96%);
+  --muted-foreground: hsl(240 4% 42%);
+  --accent: hsl(240 5% 96%);
+  --accent-foreground: hsl(240 6% 10%);
+  --destructive: hsl(0 72% 51%);
+  --destructive-foreground: hsl(0 0% 100%);
+  --border: hsl(240 6% 90%);
+  --input: hsl(240 6% 86%);
+  --ring: hsl(211 100% 50%);
+  --reward: hsl(142 71% 30%);
+  --reward-foreground: hsl(0 0% 100%);
+  --danger: hsl(0 72% 45%);
+  --danger-foreground: hsl(0 0% 100%);
+  --radius: 1rem;
+  --gradient-activity: linear-gradient(135deg, hsl(211 100% 50%) 0%, hsl(211 100% 58%) 100%);
+  --gradient-reward: linear-gradient(135deg, hsl(211 100% 50%) 0%, hsl(195 100% 42%) 100%);
+  --gradient-hero: linear-gradient(135deg, hsl(211 100% 50%) 0%, hsl(225 90% 58%) 100%);
+  --gradient-glass: linear-gradient(180deg, hsl(0 0% 100% / 0.92) 0%, hsl(0 0% 100% / 0.86) 100%);
+  --gradient-glow: linear-gradient(135deg, hsl(211 100% 50% / 0.06) 0%, hsl(211 100% 50% / 0.02) 100%);
+  --shadow-soft: 0 1px 2px hsl(240 6% 10% / 0.04), 0 4px 12px hsl(240 6% 10% / 0.06);
+  --shadow-glow-primary: 0 6px 16px -8px hsl(211 100% 50% / 0.45);
+  --shadow-glow-secondary: 0 6px 16px -8px hsl(211 100% 50% / 0.3);
+  --shadow-card: 0 1px 2px hsl(240 6% 10% / 0.05);
+  --shadow-neon: 0 1px 2px hsl(240 6% 10% / 0.05);
+  --app-font-display: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --app-font-body: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --sidebar: hsl(0 0% 98%);
+  --sidebar-foreground: hsl(240 6% 10%);
+  --sidebar-primary: hsl(211 100% 50%);
+  --sidebar-primary-foreground: hsl(0 0% 100%);
+  --sidebar-accent: hsl(240 5% 96%);
+  --sidebar-accent-foreground: hsl(240 6% 10%);
+  --sidebar-border: hsl(240 6% 90%);
+  --sidebar-ring: hsl(211 100% 50%);
+}
+
+/* Mörkt: the earlier look. Also always used by the lock screen, which has its own dark wallpaper. */
+.dark {
+  color-scheme: dark;
   /* Near-black with a hint of blue; cards sit one step lighter (Material-style tonal surfaces). */
   --background: hsl(223 41% 3%);
   --foreground: hsl(0 0% 100%);
@@ -119,8 +176,8 @@
   --shadow-glow-secondary: 0 0 30px -5px hsl(210 100% 60% / 0.5);
   --shadow-card: 0 8px 32px -12px hsl(200 100% 50% / 0.15);
   --shadow-neon: 0 0 20px hsl(200 100% 50% / 0.4), 0 0 40px hsl(200 100% 50% / 0.2), 0 0 60px hsl(200 100% 50% / 0.1);
-  --font-display: 'Space Grotesk', sans-serif;
-  --font-body: 'Nunito', sans-serif;
+  --app-font-display: 'Space Grotesk', sans-serif;
+  --app-font-body: 'Nunito', sans-serif;
   --sidebar: hsl(220 20% 3%);
   --sidebar-foreground: hsl(0 0% 90%);
   --sidebar-primary: hsl(200 100% 50%);
@@ -138,11 +195,11 @@
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
-    font-family: var(--font-body);
+    font-family: var(--app-font-body);
     -webkit-font-smoothing: antialiased;
   }
   h1, h2, h3, h4, h5, h6 {
-    font-family: var(--font-display);
+    font-family: var(--app-font-display);
   }
   button:not(:disabled), [role="button"]:not(:disabled) {
     cursor: pointer;

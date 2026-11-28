@@ -20,7 +20,7 @@ export const BottomNav = () => {
   return (
     <nav
       aria-label="Huvudmeny"
-      className="fixed inset-x-0 bottom-0 z-50 border-t border-white/[0.05] bg-card safe-bottom"
+      className="fixed inset-x-0 bottom-0 z-50 border-t border-border bg-card safe-bottom"
     >
       <ul className="mx-auto grid max-w-lg grid-cols-3 px-2">
         {navItems.map(({ to, icon: Icon, label, also }) => {
@@ -38,7 +38,7 @@ export const BottomNav = () => {
                 <span
                   className={cn(
                     "flex h-8 w-16 items-center justify-center rounded-full transition-all duration-200 group-active:scale-95",
-                    isActive ? "bg-primary/20 text-primary" : "group-active:bg-white/[0.06]",
+                    isActive ? "bg-primary/10 text-primary dark:bg-primary/20" : "group-active:bg-muted",
                   )}
                 >
                   <Icon className="h-6 w-6" strokeWidth={isActive ? 2.4 : 2} aria-hidden="true" />

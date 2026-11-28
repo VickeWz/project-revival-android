@@ -33,8 +33,8 @@ export function ScreenTimeControl() {
   const pickBlocked = () => void perform(async () => setStatus(await screenTimePlugin.selectApps()));
 
   return (
-    <section aria-labelledby="balance-heading" className="relative overflow-hidden rounded-[28px] border border-white/[0.06] bg-card p-5">
-      <div aria-hidden="true" className="pointer-events-none absolute -right-20 -top-24 h-60 w-60 rounded-full bg-primary/15 blur-3xl" />
+    <section aria-labelledby="balance-heading" className="relative overflow-hidden rounded-[28px] border border-border bg-card p-5">
+      <div aria-hidden="true" className="pointer-events-none absolute -right-20 -top-24 hidden h-60 w-60 rounded-full bg-primary/15 blur-3xl dark:block" />
       <div className="relative space-y-5">
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -162,7 +162,7 @@ export function ScreenTimeControl() {
           </p>
         )}
 
-        <div className="space-y-1 border-t border-white/[0.06] pt-3">
+        <div className="space-y-1 border-t border-border pt-3">
           <AskParentTime />
           {available && status?.authorized && active === 0 && status.lockMode && (
             <LockSettingsDrawer
@@ -208,10 +208,10 @@ function BudgetNote({ budget, balance }: { budget: DailyClaim | null; balance: n
 }
 
 const BADGES = {
-  locked: { icon: Lock, label: 'Låst', className: 'bg-white/[0.06] text-muted-foreground' },
+  locked: { icon: Lock, label: 'Låst', className: 'bg-muted text-muted-foreground' },
   open: { icon: LockOpen, label: 'Upplåst', className: 'bg-reward/15 text-reward' },
   free: { icon: LockOpen, label: 'Öppet', className: 'bg-reward/15 text-reward' },
-  downtime: { icon: Moon, label: 'Skärmfri tid', className: 'bg-white/[0.06] text-muted-foreground' },
+  downtime: { icon: Moon, label: 'Skärmfri tid', className: 'bg-muted text-muted-foreground' },
 } as const;
 
 function LockBadge({ state }: { state: keyof typeof BADGES }) {

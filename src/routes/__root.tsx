@@ -18,6 +18,7 @@ import { AuthProvider } from "@/hooks/useAuth";
 import { ScreenTimeProvider } from "@/hooks/useScreenTime";
 import { LockScreen } from "@/components/lock/LockScreen";
 import { DeviceBindingGate } from "@/components/DeviceBindingGate";
+import { applyTheme, storedTheme } from "@/lib/theme";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 
 function NotFoundComponent() {
@@ -80,6 +81,9 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
   );
 }
 
+// The saved look (light by default, or dark) before the app first paints.
+if (typeof window !== "undefined") applyTheme(storedTheme());
+
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   head: () => ({
     // Replace these placeholders with the app's name and description when first building the app.
@@ -91,7 +95,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { title: "GameRun – Rörelse blir skärmtid" },
       { name: "description", content: "GameRun – Rörelse blir skärmtid i GameRun. Följ verklig aktivitet och skärmtid från steg." },
       { name: "author", content: "GameRun" },
-      { name: "theme-color", content: "#05070c" },
+      { name: "theme-color", content: "#ffffff" },
       { name: "mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-status-bar-style", content: "black-translucent" },
