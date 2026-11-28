@@ -4,7 +4,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useDeviceRules, type LimitInfo } from "@/hooks/useDeviceRules";
 import { supabase } from "@/integrations/supabase/client";
 import { shareInstalledAppsOnce } from "@/lib/child-apps";
-import { claimDailyScreenTimeOnce } from "@/lib/daily-screen-time";
+import { claimDailyScreenTimeOnce, type DailyClaim } from "@/lib/daily-screen-time";
 import { minutesUntil } from "@/lib/device-rules";
 import { phoneLocked } from "@/lib/lock-screen";
 import { remainingSeconds } from "@/lib/screen-time";
@@ -41,6 +41,8 @@ export interface ScreenTimeState {
   openSettings: () => Promise<boolean>;
   lockScreenOpen: boolean;
   closeLockScreen: () => void;
+  /** Today's max, what counts towards it, and when minutes next run out (from claim_daily_screen_time). */
+  budget: DailyClaim | null;
 }
 
 const ScreenTimeContext = createContext<ScreenTimeState | null>(null);
@@ -63,6 +65,7 @@ export function ScreenTimeProvider({ children }: { children: ReactNode }) {
   const [now, setNow] = useState(Date.now());
   const [pendingMinutes, setPendingMinutes] = useState<number | null>(null);
   const [lockScreenOpen, setLockScreenOpen] = useState(false);
+  const [budget, setBudget] = useState<DailyClaim | null>(null);
   const pending = useRef<{ id: string; minutes: number } | null>(null);
   const busyRef = useRef(false);
   const versionRef = useRef(0);
@@ -70,6 +73,9 @@ export function ScreenTimeProvider({ children }: { children: ReactNode }) {
   const decideAfter = useRef<number | null>(0);
   // Until when a return to GameRun comes from Settings that GameRun itself opened (ms).
   const leavingUntil = useRef(0);
+  // When GameRun was last hidden, and (after a return) the moment the Android lock must have acted since.
+  const hiddenAt = useRef(0);
+  const blockedSince = useRef<number | null>(null);
 
   const active = status ? remainingSeconds(status.expiresAt, now) : 0;
   // An unlock window may not reach into the next downtime (the server refuses it too).
@@ -96,10 +102,12 @@ export function ScreenTimeProvider({ children }: { children: ReactNode }) {
           // Android: let linked parents pick this phone's apps for app limits (every 6 hours at most).
           if (native.platform === "android") void shareInstalledAppsOnce(profileId);
         }
-        // Today's base time from the parent, once per day (the database never gives it twice).
+        // Today's base time and the 48-hour expiry, at most once a minute (the database never gives twice).
         const daily = await claimDailyScreenTimeOnce(profileId);
         if (daily && !cancelled) {
+          setBudget(daily);
           if (daily.expiredMinutes > 0) toast(`${daily.expiredMinutes} min oanvänd grundtid från i går har gått ut`);
+          if (daily.expiredOldMinutes > 0) toast(`${daily.expiredOldMinutes} min skärmtid har gått ut`, { description: "Tid gäller i 48 timmar." });
           if (daily.grantedMinutes > 0) toast.success(`+${daily.grantedMinutes} min grundtid för i dag`);
         }
         const { data, error: balanceError } = await supabase.from("screen_time_balance")
@@ -118,12 +126,19 @@ export function ScreenTimeProvider({ children }: { children: ReactNode }) {
         if (!cancelled) setError(e instanceof Error ? e.message : "Kunde inte läsa skärmtiden.");
       } finally { refreshing = false; }
     };
-    // Coming back to GameRun (also when the lock sends the child here from a locked app):
-    // show the lock screen again if the phone is still locked.
+    // Coming back to GameRun while the phone is locked shows the lock screen. On Android only when the
+    // lock itself sent the child here from a locked app (blockedAt), not after Health Connect, a permission
+    // dialog or the home button; that kept covering Tjäna and the tasks.
     const onVisibility = () => {
-      if (document.visibilityState !== "visible") return;
+      if (document.visibilityState !== "visible") {
+        hiddenAt.current = Date.now();
+        return;
+      }
       if (busyRef.current || Date.now() < leavingUntil.current) leavingUntil.current = 0;
-      else decideAfter.current = versionRef.current;
+      else {
+        decideAfter.current = versionRef.current;
+        blockedSince.current = hiddenAt.current;
+      }
       void refresh();
     };
     void refresh();
@@ -141,7 +156,11 @@ export function ScreenTimeProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (decideAfter.current === null || statusVersion <= decideAfter.current) return;
     decideAfter.current = null;
-    if (phoneLocked(status)) setLockScreenOpen(true);
+    const since = blockedSince.current;
+    blockedSince.current = null;
+    if (!phoneLocked(status)) return;
+    if (status?.platform === "android" && since !== null && (status.blockedAt ?? 0) < since - 2000) return;
+    setLockScreenOpen(true);
   }, [statusVersion, status]);
 
   // Close it if the lock is turned off meanwhile (an unlock closes it itself, after its animation).
@@ -196,6 +215,7 @@ export function ScreenTimeProvider({ children }: { children: ReactNode }) {
     openSettings: () => leaveFor(() => screenTimePlugin.openSettings()),
     lockScreenOpen: lockScreenOpen && isChild,
     closeLockScreen: () => setLockScreenOpen(false),
+    budget,
   };
 
   return <ScreenTimeContext.Provider value={value}>{children}</ScreenTimeContext.Provider>;

@@ -17,6 +17,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider } from "@/hooks/useAuth";
 import { ScreenTimeProvider } from "@/hooks/useScreenTime";
 import { LockScreen } from "@/components/lock/LockScreen";
+import { DeviceBindingGate } from "@/components/DeviceBindingGate";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 
 function NotFoundComponent() {
@@ -199,6 +200,7 @@ function RootComponent() {
               {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
               <Outlet />
               <LockScreen />
+              <DeviceBindingGate />
             </MotionConfig>
           </ScreenTimeProvider>
         </AuthProvider>

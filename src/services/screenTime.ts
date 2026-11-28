@@ -52,6 +52,7 @@ export async function redeemTime(id: string, device: string, minutes: number) {
   const { data, error } = await supabase.rpc('redeem_screen_time', { p_id: id, p_device_id: device, p_minutes: minutes });
   if (error) {
     if (/Downtime active/i.test(error.message)) throw new Error('Skärmfri tid pågår. Du kan låsa upp efter den.');
+    if (/Device not bound/i.test(error.message)) throw new Error('Ditt konto är kopplat till en annan telefon. Be en förälder flytta det.');
     if (/Ends in downtime/i.test(error.message)) throw new Error('Upplåsningen skulle gå in i skärmfri tid. Välj färre minuter.');
     throw new Error('Kunde inte aktivera tiden. Kontrollera saldot och anslutningen.');
   }

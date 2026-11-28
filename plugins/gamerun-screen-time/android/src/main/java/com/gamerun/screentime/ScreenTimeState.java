@@ -2,6 +2,8 @@ package com.gamerun.screentime;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.provider.Settings;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -28,10 +30,12 @@ final class ScreenTimeState {
     private static final Pattern UUID_PATTERN =
         Pattern.compile("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$");
 
+    private final Context context;
     private final SharedPreferences prefs;
 
     ScreenTimeState(Context context) {
-        prefs = context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        this.context = context.getApplicationContext();
+        prefs = this.context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
     static boolean isUuid(String value) {
@@ -40,10 +44,18 @@ final class ScreenTimeState {
 
     // MARK: - Device and unlock window
 
+    /**
+     * The phone's id for unlocks and for binding a child account to one phone. Made from ANDROID_ID
+     * (fixed per phone and app signing key), so it stays the same when GameRun is reinstalled; a phone
+     * without one gets a random id. A saved id is kept as it is.
+     */
     synchronized String deviceId() {
         String id = prefs.getString("deviceId", null);
         if (id == null) {
-            id = UUID.randomUUID().toString();
+            String androidId = Settings.Secure.getString(context.getContentResolver(), Settings.Secure.ANDROID_ID);
+            id = androidId == null || androidId.isEmpty()
+                ? UUID.randomUUID().toString()
+                : UUID.nameUUIDFromBytes(("gamerun:" + androidId).getBytes(StandardCharsets.UTF_8)).toString();
             prefs.edit().putString("deviceId", id).commit();
         }
         return id;

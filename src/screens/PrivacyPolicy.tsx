@@ -15,6 +15,7 @@ export default function PrivacyPolicy() {
         "E-postadress och namn för ditt konto",
         "Skärmtidssaldo och sparad aktivitet",
         "Kopplingar mellan föräldrar och barn",
+        "Ett id för barnets telefon som GameRun skapar (inte telefonnummer eller IMEI), så att ett barnkonto bara kan användas på en telefon",
         "På Android: vilken app som är öppen och hur länge appar har använts i dag, för låset och appgränserna. Det stannar på telefonen.",
         "På Android: namnen på apparna på hemskärmen delas med kopplade föräldrar, så att de kan välja appar för appgränser. Inga ikoner eller användningstider skickas.",
       ],

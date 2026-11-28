@@ -10,14 +10,17 @@ const navItems = [
   { to: "/profile", icon: User, label: "Profil", also: ["/settings"] },
 ];
 
-/** Material 3-style navigation bar: a tonal surface with a pill behind the active tab's icon. */
+/**
+ * Material 3-style navigation bar: a tonal surface with a pill behind the active tab's icon. Solid, not
+ * blurred: a blur over scrolling content made scrolling stutter on Android phones.
+ */
 export const BottomNav = () => {
   const { pathname } = useLocation();
 
   return (
     <nav
       aria-label="Huvudmeny"
-      className="fixed inset-x-0 bottom-0 z-50 border-t border-white/[0.05] bg-card/85 backdrop-blur-xl safe-bottom"
+      className="fixed inset-x-0 bottom-0 z-50 border-t border-white/[0.05] bg-card safe-bottom"
     >
       <ul className="mx-auto grid max-w-lg grid-cols-3 px-2">
         {navItems.map(({ to, icon: Icon, label, also }) => {

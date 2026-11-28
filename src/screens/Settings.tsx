@@ -39,7 +39,7 @@ export default function Settings() {
       return;
     }
     try {
-      if (await healthKitService.requestAuthorization()) {
+      if (await healthKitService.requestAuthorization({ prompt: true })) {
         setHealthKitEnabled(true);
         localStorage.setItem("healthkit_enabled", "true");
         toast.success(`Åtkomst till ${healthAppName()} begärd!`, { description: "Dina steg kan nu hämtas." });

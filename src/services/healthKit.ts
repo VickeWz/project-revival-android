@@ -26,6 +26,8 @@ class HealthKitService {
   private isNative: boolean = false;
   private isAndroid: boolean = false;
   private plugin: typeof Health | null = null;
+  /** Android: whether Health Connect's permission screen has been opened in this app run. */
+  private askedThisRun = false;
 
   constructor() {
     // Check if we're running in a Capacitor native environment
@@ -47,7 +49,11 @@ class HealthKitService {
     }
   }
 
-  async requestAuthorization(): Promise<boolean> {
+  /**
+   * Asks for read access. On Android the permission screen leaves GameRun, so it opens at most once per
+   * app run on its own; `prompt: true` (the child tapped to start or sync) opens it again.
+   */
+  async requestAuthorization(options: { prompt?: boolean } = {}): Promise<boolean> {
     if (!this.isNative) {
       console.log('HealthKit is only available on native iOS devices');
       return false;
@@ -67,6 +73,11 @@ class HealthKitService {
       if (this.isAndroid) {
         // Health Connect reports what was granted; without steps there is nothing to earn from.
         if (!(await this.plugin.isAvailable()).available) return false;
+        // Already allowed: no screen at all.
+        const current = await this.plugin.checkAuthorization({ read: ANDROID_READ_PERMISSIONS, write: [] });
+        if (current.readAuthorized.includes('steps')) return true;
+        if (this.askedThisRun && !options.prompt) return false;
+        this.askedThisRun = true;
         const status = await this.plugin.requestAuthorization({ read: ANDROID_READ_PERMISSIONS, write: [] });
         return status.readAuthorized.includes('steps');
       }

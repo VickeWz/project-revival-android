@@ -3,14 +3,19 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
 import {
   DAILY_LEVELS,
   createDailyClaimer,
+  dailyMaxReached,
   formatDailyLevel,
+  formatExpiry,
   isDailyLevel,
   missingInDatabase,
   stockholmDay,
   type DailyClaim,
 } from "@/lib/daily-screen-time";
 
-const claimed = (grantedMinutes: number): DailyClaim => ({ day: "2026-11-27", dayMinutes: 60, grantedMinutes, expiredMinutes: 0, balance: 60 });
+const claimed = (grantedMinutes: number): DailyClaim => ({
+  day: "2026-11-27", dayMinutes: 60, grantedMinutes, expiredMinutes: 0, expiredOldMinutes: 0,
+  maxDailyMinutes: null, receivedToday: 60, nextExpiryAt: null, nextExpiryMinutes: 0, balance: 60,
+});
 
 describe("daily base screen time", () => {
   it("offers exactly 0, 1, 2 and 3 hours", () => {
@@ -27,10 +32,11 @@ describe("daily base screen time", () => {
     expect(stockholmDay(new Date("2026-06-30T22:30:00Z"))).toBe("2026-07-01");
   });
 
-  it("claims once per child and day", async () => {
+  it("claims at most once a minute per child, and at once on a new day", async () => {
     let calls = 0;
     let day = "2026-11-27";
-    const claim = createDailyClaimer(async () => { calls += 1; return claimed(60); }, () => 0, () => day);
+    let now = 0;
+    const claim = createDailyClaimer(async () => { calls += 1; return claimed(60); }, () => now, () => day);
     expect((await claim("child-1"))?.grantedMinutes).toBe(60);
     expect(await claim("child-1")).toBeNull();
     expect(calls).toBe(1);
@@ -38,6 +44,25 @@ describe("daily base screen time", () => {
     day = "2026-11-28";
     expect((await claim("child-1"))?.grantedMinutes).toBe(60);
     expect(calls).toBe(3);
+    now = 30_000;
+    expect(await claim("child-1")).toBeNull();
+    now = 61_000;
+    expect((await claim("child-1"))?.grantedMinutes).toBe(60);
+    expect(calls).toBe(4);
+  });
+
+  it("knows when today's max is reached", () => {
+    expect(dailyMaxReached(null)).toBe(false);
+    expect(dailyMaxReached({ maxDailyMinutes: null, receivedToday: 500 })).toBe(false);
+    expect(dailyMaxReached({ maxDailyMinutes: 120, receivedToday: 119 })).toBe(false);
+    expect(dailyMaxReached({ maxDailyMinutes: 120, receivedToday: 120 })).toBe(true);
+  });
+
+  it("says when minutes run out in Swedish time", () => {
+    const now = Date.parse("2026-11-27T10:00:00Z");
+    expect(formatExpiry(Date.parse("2026-11-27T13:05:00Z"), now)).toBe("i dag 14:05");
+    expect(formatExpiry(Date.parse("2026-11-28T08:30:00Z"), now)).toBe("i morgon 09:30");
+    expect(formatExpiry(Date.parse("2026-11-29T17:00:00Z"), now)).toBe("söndag 18:00");
   });
 
   it("never throws and retries a failed claim after a minute", async () => {

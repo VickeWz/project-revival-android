@@ -1,4 +1,4 @@
-import { useEffect, useState, type ComponentType } from "react";
+import { useEffect, useRef, useState, type ComponentType } from "react";
 import { Button } from "@/components/ui/button";
 import { ActivityRing } from "@/components/ActivityRing";
 import { AppScreen } from "@/components/layout/AppScreen";
@@ -15,8 +15,10 @@ import { MINUTES_PER_CORRECT } from "@/lib/tasks/rewards";
 import { supabase } from "@/integrations/supabase/client";
 import { format } from "date-fns";
 import { toast } from "sonner";
-import { healthAccessHint, healthAppName } from "@/lib/platform";
+import { healthAccessHint, healthAppName, isAndroid } from "@/lib/platform";
 import { formatLockDate } from "@/lib/lock-screen";
+import { useScreenTime } from "@/hooks/useScreenTime";
+import { dailyMaxReached } from "@/lib/daily-screen-time";
 
 /**
  * Hem, top to bottom: today's steps and the minutes they have earned, "how much time do I have?"
@@ -30,6 +32,11 @@ export default function ChildDashboard() {
   const [status, setStatus] = useState(healthKitService.isAvailable() ? `Hämtar från ${healthAppName()}…` : "Steg visas i GameRun-appen på telefonen.");
   const [retry, setRetry] = useState(0);
   const isChild = profile?.role === "child";
+  // Once the parent's max per day is reached, steps still count but give no more time today.
+  const { budget } = useScreenTime();
+  const budgetRef = useRef(budget);
+  budgetRef.current = budget;
+  const maxToldRef = useRef(false);
 
   // Minutes already earned from movement today (passes and daily steps), before the next claim.
   useEffect(() => {
@@ -56,11 +63,17 @@ export default function ChildDashboard() {
     const credited = (claim: StepClaim | null, day: string) => {
       if (cancelled || !claim) return;
       if (day === format(new Date(), "yyyy-MM-dd")) setEarnedToday(claim.dayMinutes);
-      if (claim.earnedMinutes > 0) toast.success(`+${claim.earnedMinutes} min skärmtid från dina steg`);
+      if (claim.earnedMinutes <= 0) return;
+      if (!dailyMaxReached(budgetRef.current)) toast.success(`+${claim.earnedMinutes} min skärmtid från dina steg`);
+      else if (!maxToldRef.current) {
+        maxToldRef.current = true;
+        toast("Dagens max är nått", { description: "Stegen räknas, men ger ingen mer skärmtid i dag." });
+      }
     };
 
     setStatus(`Hämtar från ${healthAppName()}…`);
-    void healthKitService.requestAuthorization().then((granted) => {
+    // "Synka igen" (retry > 0) may open the permission screen again; opening Hem does so once per run.
+    void healthKitService.requestAuthorization({ prompt: retry > 0 }).then((granted) => {
       if (cancelled) return;
       if (!granted) { setStatus(healthAccessHint()); return; }
       if (isChild && profile) {
@@ -87,7 +100,8 @@ export default function ChildDashboard() {
           });
         },
         () => setStatus(`Kunde inte synka med ${healthAppName()}. Försöker igen…`),
-        1000,
+        // Health Connect answers slower than HealthKit; reading it every second made Android stutter.
+        isAndroid() ? 5000 : 1000,
       );
     }).catch(() => { if (!cancelled) setStatus(`Kunde inte hämta från ${healthAppName()}.`); });
     return () => { cancelled = true; stop(); };

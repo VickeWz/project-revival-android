@@ -16,7 +16,7 @@ import { ActivitySummary } from "@/components/home/ActivitySummary";
 import { RewardScreen } from "@/components/RewardScreen";
 import { TaskPicker } from "@/components/tasks/TaskPicker";
 import { TaskSession } from "@/components/tasks/TaskSession";
-import { loadTaskMinutesToday } from "@/lib/tasks/rewards";
+import { loadBoostedSubjects, loadTaskProgressToday, minutesPerCorrect, type TaskProgress } from "@/lib/tasks/rewards";
 import type { Level, Subject } from "@/lib/tasks/questions";
 import { format } from "date-fns";
 import { healthAppName } from "@/lib/platform";
@@ -90,7 +90,8 @@ export default function Pass() {
   const [result, setResult] = useState<PassResult | null>(null);
   const [taskLevel, setTaskLevel] = useState<Level>(readTaskLevel);
   const [taskSubject, setTaskSubject] = useState<Subject | null>(null);
-  const [taskMinutesToday, setTaskMinutesToday] = useState<number | null>(null);
+  const [taskProgress, setTaskProgress] = useState<TaskProgress | null>(null);
+  const [boostedSubjects, setBoostedSubjects] = useState<Subject[]>([]);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const endingRef = useRef(false);
   const endTimeRef = useRef<Date | null>(null);
@@ -118,7 +119,8 @@ export default function Pass() {
   useEffect(() => {
     if (!profile?.id) return;
     let cancelled = false;
-    void loadTaskMinutesToday(profile.id).then((minutes) => { if (!cancelled) setTaskMinutesToday(minutes); });
+    void loadTaskProgressToday(profile.id).then((progress) => { if (!cancelled) setTaskProgress(progress); });
+    void loadBoostedSubjects(profile.id).then((subjects) => { if (!cancelled) setBoostedSubjects(subjects); });
     return () => { cancelled = true; };
   }, [profile?.id]);
 
@@ -166,7 +168,7 @@ export default function Pass() {
     setStarting(true);
     try {
       if (!hasPermission) {
-        const granted = await healthKitService.requestAuthorization();
+        const granted = await healthKitService.requestAuthorization({ prompt: true });
         setHasPermission(granted);
         if (!granted) {
           toast.error(`Tillåt åtkomst till ${healthAppName()} för att starta.`);
@@ -241,7 +243,8 @@ export default function Pass() {
         subject={taskSubject}
         level={taskLevel}
         onExit={() => setTaskSubject(null)}
-        onSaved={(saved) => setTaskMinutesToday(saved.todayMinutes)}
+        rate={minutesPerCorrect(boostedSubjects.includes(taskSubject))}
+        onSaved={(saved) => setTaskProgress({ minutes: saved.todayMinutes, answers: saved.todayAnswers })}
         onHome={() => navigate("/child")}
       />
     );
@@ -417,7 +420,7 @@ export default function Pass() {
         </TabsContent>
 
         <TabsContent value="uppgifter" className="mt-6">
-          <TaskPicker level={taskLevel} onLevelChange={changeTaskLevel} earnedToday={taskMinutesToday} onStart={setTaskSubject} />
+          <TaskPicker level={taskLevel} onLevelChange={changeTaskLevel} progress={taskProgress} boosted={boostedSubjects} onStart={setTaskSubject} />
         </TabsContent>
       </Tabs>
     </AppScreen>

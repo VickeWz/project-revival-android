@@ -29,9 +29,11 @@ const newRound = (subject: Subject, level: Level): Round => ({
 });
 
 /** One round of tasks in focus mode (no tab bar): questions, saving, then the reward screen. */
-export function TaskSession({ subject, level, onExit, onSaved, onHome }: {
+export function TaskSession({ subject, level, rate = MINUTES_PER_CORRECT, onExit, onSaved, onHome }: {
   subject: Subject;
   level: Level;
+  /** Minutes per right answer: 2 when a parent boosted this subject. */
+  rate?: number;
   onExit: () => void;
   onSaved: (result: TaskRoundResult) => void;
   onHome: () => void;
@@ -86,13 +88,13 @@ export function TaskSession({ subject, level, onExit, onSaved, onHome }: {
   const exit = () => (index > 0 || answered ? setConfirmExit(true) : onExit());
 
   if (phase === "done" && result) {
-    const limitHit = result.earnedMinutes < correct * MINUTES_PER_CORRECT;
+    const limitHit = result.earnedMinutes < correct * rate;
     return (
       <RewardScreen
         title={correct === total ? "Alla rätt!" : correct >= Math.ceil(total / 2) ? "Bra jobbat!" : "Bra kämpat!"}
         minutes={result.earnedMinutes}
         details={`${correct} av ${total} rätt · ${SUBJECTS[subject].title}, ${LEVELS[level].title.toLowerCase()}`}
-        note={limitHit ? `Du har nått dagens gräns på ${TASK_DAILY_LIMIT} min för uppgifter.` : undefined}
+        note={limitHit ? `Du har nått dagens gräns på ${TASK_DAILY_LIMIT} rätta svar för uppgifter.` : undefined}
         balance={result.balance}
         primary={limitHit ? { label: "Till min skärmtid", onClick: onHome } : { label: "En runda till", onClick: again }}
         secondary={{ label: "Klar", onClick: onExit }}
@@ -133,7 +135,7 @@ export function TaskSession({ subject, level, onExit, onSaved, onHome }: {
             {SUBJECTS[subject].title} · {LEVELS[level].title}
           </p>
           <p className="font-display font-bold tabular-nums text-reward">
-            +<span aria-label="Rätta svar hittills">{correct * MINUTES_PER_CORRECT}</span> min
+            +<span aria-label="Minuter hittills">{correct * rate}</span> min
           </p>
         </div>
       </header>
@@ -185,7 +187,7 @@ export function TaskSession({ subject, level, onExit, onSaved, onHome }: {
           {answered && (
             <p className="text-base">
               <span className={cn("font-bold", selected === question.answer ? "text-reward" : "text-destructive")}>
-                {selected === question.answer ? `Rätt! +${MINUTES_PER_CORRECT} min` : `Inte riktigt. Rätt svar: ${question.options[question.answer]}.`}
+                {selected === question.answer ? `Rätt! +${rate} min` : `Inte riktigt. Rätt svar: ${question.options[question.answer]}.`}
               </span>
               {question.explanation && <span className="mt-1 block text-sm text-muted-foreground">{question.explanation}</span>}
             </p>

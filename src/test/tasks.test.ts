@@ -31,11 +31,17 @@ describe("task rounds", () => {
     expect(taskRoundMinutes(5, TASK_DAILY_LIMIT)).toBe(0);
   });
 
+  it("gives two minutes per right answer in a boosted subject, still up to 20 answers a day", () => {
+    expect(taskRoundMinutes(5, 0, 2)).toBe(10);
+    expect(taskRoundMinutes(5, TASK_DAILY_LIMIT - 2, 2)).toBe(4);
+    expect(taskRoundMinutes(5, TASK_DAILY_LIMIT, 2)).toBe(0);
+  });
+
   it("saves a round with its own id so a retry cannot double-credit", async () => {
     rpc.mockResolvedValue({ data: { earned_minutes: 3, today_minutes: 8, balance: 30 }, error: null });
     const startedAt = new Date("2026-11-25T10:00:00Z");
     const round = { id: "8f0e3d3c-7c0b-4d0e-9a52-0c6a7c1d2e11", subject: "svenska" as const, level: 2 as const, correct: 3, total: 5, startedAt };
-    await expect(completeTaskRound(round)).resolves.toEqual({ earnedMinutes: 3, todayMinutes: 8, balance: 30 });
+    await expect(completeTaskRound(round)).resolves.toEqual({ earnedMinutes: 3, todayMinutes: 8, todayAnswers: 8, balance: 30 });
     await completeTaskRound(round);
     expect(rpc.mock.calls[0]).toEqual(["complete_task_round", {
       p_id: round.id, p_subject: "svenska", p_level: 2, p_correct: 3, p_total: 5, p_started_at: startedAt.toISOString(),

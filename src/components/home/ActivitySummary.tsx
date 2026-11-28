@@ -23,7 +23,7 @@ export function ActivitySummary({ onSync }: { onSync: (data: HealthData) => void
     setError(null);
     try {
       if (!healthKitService.isAvailable()) throw new Error('Synkning av steg kräver GameRun-appen på telefonen.');
-      if (!await healthKitService.requestAuthorization()) throw new Error(healthAccessHint());
+      if (!await healthKitService.requestAuthorization({ prompt: true })) throw new Error(healthAccessHint());
       const data = await healthKitService.getTodayData();
       if (!mounted.current) return;
       onSync(data);

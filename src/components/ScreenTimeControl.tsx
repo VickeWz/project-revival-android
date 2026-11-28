@@ -6,6 +6,7 @@ import { MinutePicker } from '@/components/MinutePicker';
 import { Lock, LockKeyhole, LockOpen, Moon, ShieldCheck, Unlock, Loader2 } from 'lucide-react';
 import { useScreenTime, MAX_ACTIVATION } from '@/hooks/useScreenTime';
 import { formatClock } from '@/lib/device-rules';
+import { dailyMaxReached, formatExpiry, type DailyClaim } from '@/lib/daily-screen-time';
 import { isAndroid } from '@/lib/platform';
 import { lockModeOf } from '@/lib/screen-time';
 import { screenTimePlugin } from '@/services/screenTime';
@@ -18,7 +19,7 @@ import { cn } from '@/lib/utils';
 export function ScreenTimeControl() {
   const {
     available, balance, status, setStatus, active, nextDowntime, untilDowntime, maxMinutes, pendingMinutes,
-    busy, error, limits, syncError, perform, activate, authorize, openSettings,
+    busy, error, limits, syncError, perform, activate, authorize, openSettings, budget,
   } = useScreenTime();
   const [minutes, setMinutes] = useState(15);
   const android = isAndroid();
@@ -42,6 +43,7 @@ export function ScreenTimeControl() {
               {balance === null ? '—' : balance}
               <span className="ml-2 text-xl font-semibold text-muted-foreground">min</span>
             </p>
+            <BudgetNote budget={budget} balance={balance} />
           </div>
           {available && status?.authorized && (
             <LockBadge state={active > 0 ? 'open' : status.downtimeActive ? 'downtime' : 'locked'} />
@@ -145,6 +147,28 @@ export function ScreenTimeControl() {
         </div>
       </div>
     </section>
+  );
+}
+
+/** When minutes next run out (they last 48 hours) and how far today's max has come. */
+function BudgetNote({ budget, balance }: { budget: DailyClaim | null; balance: number | null }) {
+  if (!budget) return null;
+  const expiring = budget.nextExpiryAt !== null && budget.nextExpiryMinutes > 0 && (balance ?? 0) > 0;
+  const max = budget.maxDailyMinutes;
+  if (!expiring && max === null) return null;
+  return (
+    <div className="mt-2 space-y-0.5 text-sm">
+      {expiring && (
+        <p className="text-muted-foreground">
+          {Math.min(budget.nextExpiryMinutes, balance ?? 0)} min går ut {formatExpiry(budget.nextExpiryAt!)}
+        </p>
+      )}
+      {max !== null && (
+        dailyMaxReached(budget)
+          ? <p className="font-semibold text-foreground">Dagens max ({max} min) är nått. Ny tid sparas från i morgon.</p>
+          : <p className="text-muted-foreground">Dagens max: {budget.receivedToday} av {max} min</p>
+      )}
+    </div>
   );
 }
 

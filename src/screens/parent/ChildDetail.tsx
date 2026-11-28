@@ -25,6 +25,8 @@ import { Initial } from "@/components/Initial";
 import { UnlockStatus } from "@/components/parent/UnlockStatus";
 import { DeviceChangeCode } from "@/components/parent/DeviceChangeCode";
 import { DailyScreenTimeCard } from "@/components/parent/DailyScreenTimeCard";
+import { TaskBoostCard } from "@/components/parent/TaskBoostCard";
+import { ChildDeviceRow } from "@/components/parent/ChildDeviceRow";
 import { formatPassDistance } from "@/lib/pass-metrics";
 import { MINUTES_PER_CORRECT, TASK_DAILY_LIMIT } from "@/lib/tasks/rewards";
 import { cn } from "@/lib/utils";
@@ -104,6 +106,8 @@ export function ChildDetail({ child, refreshKey, onBack, onGive, onRemove }: Chi
       </section>
 
       <DailyScreenTimeCard childId={child.id} childName={child.name} />
+
+      <TaskBoostCard childId={child.id} childName={child.name} />
 
       <section aria-labelledby="child-today" className="space-y-3">
         <h2 id="child-today" className="font-display text-lg font-semibold">Idag</h2>
@@ -202,6 +206,7 @@ export function ChildDetail({ child, refreshKey, onBack, onGive, onRemove }: Chi
               <span className="shrink-0 text-primary">Visa kod</span>
             </Button>
           </li>
+          <ChildDeviceRow childId={child.id} childName={child.name} />
           <RuleLink
             icon={<Moon className="h-5 w-5 text-primary" />}
             title="Skärmfri tid"
@@ -217,7 +222,7 @@ export function ChildDetail({ child, refreshKey, onBack, onGive, onRemove }: Chi
           <InfoRow
             icon={<Brain className="h-5 w-5" />}
             title="Uppgifter i matte, svenska och engelska"
-            text={`${MINUTES_PER_CORRECT} minut per rätt svar, högst ${TASK_DAILY_LIMIT} min per dag`}
+            text={`${MINUTES_PER_CORRECT} minut per rätt svar (2 i boostade ämnen), högst ${TASK_DAILY_LIMIT} rätta svar per dag`}
           />
         </ul>
       </section>
