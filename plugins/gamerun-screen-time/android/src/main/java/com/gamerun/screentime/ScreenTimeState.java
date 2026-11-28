@@ -165,6 +165,23 @@ final class ScreenTimeState {
         return rules == null ? new ArrayList<LockRules.Downtime>() : rules;
     }
 
+    // MARK: - Skärmfri tid (the times the lock applies)
+
+    /** Exactly what JavaScript last sent with setLockTimes, "" before the first time. */
+    String lockTimesJson() {
+        return prefs.getString("lockTimesJson", "");
+    }
+
+    void saveLockTimes(String json) {
+        prefs.edit().putString("lockTimesJson", json).commit();
+    }
+
+    /** The times the lock applies, or null before GameRun has sent them (then the lock always applies). */
+    List<LockRules.Downtime> lockTimes() {
+        String json = lockTimesJson();
+        return json.isEmpty() ? null : parseDowntimes(json);
+    }
+
     /** Parses [{ weekdays: [1–7], start, end }]. Null when anything is invalid. */
     static List<LockRules.Downtime> parseDowntimes(String json) {
         if (json == null || json.isEmpty()) return null;
@@ -286,6 +303,7 @@ final class ScreenTimeState {
         s.allowed = allowed();
         s.expiresAt = expiresAt();
         s.downtimes = downtimes();
+        s.lockTimes = lockTimes();
         s.limits = limits();
         s.limitApps = limitSelections();
         return s;

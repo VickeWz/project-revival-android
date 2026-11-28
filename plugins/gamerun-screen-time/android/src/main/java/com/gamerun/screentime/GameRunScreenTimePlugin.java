@@ -89,6 +89,13 @@ public class GameRunScreenTimePlugin extends Plugin {
         p.put("nextDowntimeAt", nextDowntime == null ? 0 : nextDowntime);
         p.put("limits", limits);
         p.put("downtimeJson", state.downtimeJson());
+        // Skärmfri tid: whether the lock applies now, when the current period ends and the next starts (ms, 0 none).
+        Long lockEnd = rules.lockTimes == null ? null : LockRules.downtimeEnd(rules.lockTimes, now);
+        Long nextLock = rules.lockTimes == null ? null : LockRules.nextDowntimeStart(rules.lockTimes, now);
+        p.put("lockActive", LockRules.lockActive(rules, now));
+        p.put("lockEndsAt", lockEnd == null ? 0 : lockEnd);
+        p.put("nextLockAt", nextLock == null ? 0 : nextLock);
+        p.put("lockTimesJson", state.lockTimesJson());
         p.put("limitsJson", state.limitsJson());
         p.put("deviceId", state.deviceId());
         p.put("expiresAt", rules.expiresAt);
@@ -288,17 +295,44 @@ public class GameRunScreenTimePlugin extends Plugin {
 
     // MARK: - Skärmfri tid (downtime)
 
-    /** Replaces all downtime rules. options.json = [{ weekdays: [1–7], start: minutes, end: minutes }]. */
+    /**
+     * Replaces all downtime rules (a lock without unlocking). options.json = [{ weekdays: [1–7], start, end }].
+     * GameRun now always sends [] here: skärmfri tid uses setLockTimes. Needs only the lock service.
+     */
     @PluginMethod
     public void setDowntime(PluginCall call) {
-        if (!approved(call)) return;
+        if (!serviceOn()) {
+            call.reject("Slå på skärmtidslåset först.");
+            return;
+        }
         String json = call.getString("json");
         if (ScreenTimeState.parseDowntimes(json) == null) {
             call.reject("Ogiltigt schema för skärmfri tid.");
             return;
         }
         state.saveDowntimes(json);
-        // Locks the app in front at once when downtime now runs, and tells the child when it starts or ends.
+        GameRunBlockerService.refresh();
+        call.resolve(payload());
+    }
+
+    /**
+     * Skärmfri tid: the times the lock applies (unlock with earned time); outside them every app is open.
+     * options.json = [{ weekdays: [1–7], start: minutes, end: minutes }], [] when a parent turned it off.
+     * Needs only the lock service (usage access is for app limits).
+     */
+    @PluginMethod
+    public void setLockTimes(PluginCall call) {
+        if (!serviceOn()) {
+            call.reject("Slå på skärmtidslåset först.");
+            return;
+        }
+        String json = call.getString("json");
+        if (ScreenTimeState.parseDowntimes(json) == null) {
+            call.reject("Ogiltiga tider för skärmfri tid.");
+            return;
+        }
+        state.saveLockTimes(json);
+        // Locks or opens the app in front at once, and tells the child when skärmfri tid starts or ends.
         GameRunBlockerService.refresh();
         call.resolve(payload());
     }

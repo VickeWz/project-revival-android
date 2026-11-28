@@ -11,11 +11,17 @@ export type LockReason = "locked" | "downtime" | "limit" | "settings";
 export const BLOCKED_APP_MAX_AGE_MS = 60_000;
 
 /**
- * The lock screen shows when GameRun's lock is set up and no unlock window is running, or downtime
- * runs (it pauses an unlock window), i.e. when the phone is actually locked by GameRun.
+ * The lock screen shows when GameRun's lock is set up, applies now (Android: inside skärmfri tid,
+ * `lockActive`) and no unlock window is running, or downtime runs (it pauses an unlock window),
+ * i.e. when the phone is actually locked by GameRun.
  */
-export function phoneLocked(status: (LockStatus & { expiresAt: number; downtimeActive?: boolean }) | null, now = Date.now()): boolean {
-  return !!status && lockReady(status) && (!!status.downtimeActive || remainingSeconds(status.expiresAt, now) === 0);
+export function phoneLocked(
+  status: (LockStatus & { expiresAt: number; downtimeActive?: boolean; lockActive?: boolean }) | null,
+  now = Date.now(),
+): boolean {
+  if (!status || !lockReady(status)) return false;
+  if (status.downtimeActive) return true;
+  return status.lockActive !== false && remainingSeconds(status.expiresAt, now) === 0;
 }
 
 /** The app the lock just sent the child away from, if it happened a moment ago. */

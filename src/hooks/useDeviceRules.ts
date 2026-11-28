@@ -17,30 +17,38 @@ const SYNC_INTERVAL_MS = 15_000;
 let channelCount = 0;
 
 /**
- * On the child's phone: keeps the parents' downtime schedules and app limits in the Screen Time
- * plugin, right after a parent changes them (realtime), when GameRun comes to the front, and every
- * 15 seconds. Rules are only sent when they differ from what the phone last received, because
- * restarting app limits resets today's usage.
+ * On the child's phone: keeps the parents' skärmfri tid and app limits in the Screen Time plugin, right
+ * after a parent changes them (realtime), when GameRun comes to the front, and every 15 seconds. Rules are
+ * only sent when they differ from what the phone last received, because restarting app limits resets
+ * today's usage.
  *
- * On Android this also runs while GameRun is in the background (the lock service keeps the app
- * running), so a parent turning downtime on locks the app the child is using right away.
- * iOS suspends GameRun in the background; there the rules arrive when GameRun opens.
+ * Skärmfri tid (downtime_schedules) is when the lock applies: inside the times the apps are locked and the
+ * child unlocks them with earned time; outside them, or when a parent turned it off, every app is open.
+ * Android gets the times with setLockTimes and also syncs while GameRun is in the background (the lock
+ * service keeps the app running); it needs only the lock service, usage access is for app limits.
+ * The old downtime rules (a lock without unlocking) are not used any more and are cleared once. The iPhone
+ * lock does not know the times yet and stays locked outside unlock windows, as before.
  */
 export function useDeviceRules(profileId: string | undefined, status: ScreenTimeStatus | null, setStatus: (status: ScreenTimeStatus) => void) {
   const [rows, setRows] = useState<LimitRow[]>([]);
   const [syncError, setSyncError] = useState("");
+  // When the parents' rules last reached the lock (ms), 0 before the first time.
+  const [syncedAt, setSyncedAt] = useState(0);
   const statusRef = useRef(status);
   statusRef.current = status;
-  const ready = Boolean(profileId && status?.authorized && status.lockMode);
+  const ready = Boolean(profileId && status?.lockMode && (status.authorized || status.accessibilityEnabled));
 
   useEffect(() => {
     if (!ready || !profileId) return;
-    const inBackgroundToo = Capacitor.getPlatform() === "android";
+    const android = Capacitor.getPlatform() === "android";
     let cancelled = false;
     let running = false;
     let again = false;
+    const apply = (next: ScreenTimeStatus) => {
+      if (!cancelled) { statusRef.current = next; setStatus(next); }
+    };
     const sync = async (): Promise<void> => {
-      if (document.visibilityState === "hidden" && !inBackgroundToo) return;
+      if (document.visibilityState === "hidden" && !android) return;
       // A change that arrives during a sync is read right after it, never dropped.
       if (running) { again = true; return; }
       running = true;
@@ -54,20 +62,20 @@ export function useDeviceRules(profileId: string | undefined, status: ScreenTime
         if (downtime.error) throw downtime.error;
         if (cancelled) return;
 
-        const downtimeJson = JSON.stringify(toNativeDowntimes(downtime.data ?? []));
-        if (downtimeJson !== (statusRef.current?.downtimeJson ?? "")) {
-          const next = await screenTimePlugin.setDowntime({ json: downtimeJson });
-          if (!cancelled) { statusRef.current = next; setStatus(next); }
+        if ((statusRef.current?.downtimeJson ?? "") !== "[]") apply(await screenTimePlugin.setDowntime({ json: "[]" }));
+        if (android) {
+          const lockJson = JSON.stringify(toNativeDowntimes(downtime.data ?? []));
+          if (lockJson !== (statusRef.current?.lockTimesJson ?? "")) apply(await screenTimePlugin.setLockTimes({ json: lockJson }));
         }
-        // A failed app-limit read must not prevent turning downtime off or on.
+        // A failed app-limit read must not prevent turning skärmfri tid off or on.
         if (limits.error) throw limits.error;
         setRows((limits.data ?? []) as LimitRow[]);
         const limitsJson = JSON.stringify(toNativeLimits((limits.data ?? []) as LimitRow[]));
-        if (limitsJson !== (statusRef.current?.limitsJson ?? "")) {
-          const next = await screenTimePlugin.setLimits({ json: limitsJson });
-          if (!cancelled) { statusRef.current = next; setStatus(next); }
+        // App limits need usage access (Android's second switch); skärmfri tid does not.
+        if (statusRef.current?.authorized && limitsJson !== (statusRef.current?.limitsJson ?? "")) {
+          apply(await screenTimePlugin.setLimits({ json: limitsJson }));
         }
-        if (!cancelled) setSyncError("");
+        if (!cancelled) { setSyncError(""); setSyncedAt(Date.now()); }
       } catch (error) {
         console.error("Kunde inte synka skärmfri tid och appgränser:", error);
         if (!cancelled) setSyncError("Skärmfri tid och appgränser kunde inte uppdateras på telefonen.");
@@ -81,7 +89,7 @@ export function useDeviceRules(profileId: string | undefined, status: ScreenTime
     const timer = setInterval(onEvent, SYNC_INTERVAL_MS);
     window.addEventListener("focus", onEvent);
     document.addEventListener("visibilitychange", onEvent);
-    // A parent turning downtime on or off, or changing a limit, reaches the phone at once.
+    // A parent turning skärmfri tid on or off, or changing a limit, reaches the phone at once.
     const channel = supabase
       .channel(`device-rules-${profileId}-${++channelCount}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "downtime_schedules", filter: `child_id=eq.${profileId}` }, onEvent)
@@ -108,5 +116,5 @@ export function useDeviceRules(profileId: string | undefined, status: ScreenTime
     }))
     .sort((a, b) => a.name.localeCompare(b.name, "sv"));
 
-  return { limits, syncError };
+  return { limits, syncError, syncedAt };
 }

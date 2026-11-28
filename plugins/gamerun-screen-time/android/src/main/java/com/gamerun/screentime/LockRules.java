@@ -13,6 +13,7 @@ import java.util.Set;
  * Same behaviour as ScreenTimeState.swift on iPhone:
  * - "all" (default) locks every app except the always-allowed ones; "selected" locks only the chosen apps.
  * - An unlock window opens everything until it expires.
+ * - Skärmfri tid (lockTimes) decides when the lock applies at all: outside those times every app is open.
  * - Downtime locks everything except the always-allowed apps, also during an unlock window.
  * - A used-up app limit locks its apps for the rest of the day, also while unlocked.
  */
@@ -78,8 +79,18 @@ final class LockRules {
         /** End of the unlock window in ms, 0 when there is none. */
         long expiresAt;
         List<Downtime> downtimes = new ArrayList<>();
+        /**
+         * Skärmfri tid: the times the lock applies, from the parents. Outside them every app is open.
+         * Null until GameRun has sent them once, and then the lock always applies.
+         */
+        List<Downtime> lockTimes;
         List<Limit> limits = new ArrayList<>();
         Map<String, Set<String>> limitApps = new HashMap<>();
+    }
+
+    /** Whether the lock applies at `now`: always before the first lock times arrive, otherwise inside them. */
+    static boolean lockActive(Snapshot s, long now) {
+        return s.lockTimes == null || downtimeEnd(s.lockTimes, now) != null;
     }
 
     /** Today's foreground time for a group of apps, in ms. */
@@ -115,6 +126,8 @@ final class LockRules {
         if (downtimeEnd != null) {
             return s.allowed.contains(pkg) ? Verdict.ALLOW : new Verdict(Verdict.DOWNTIME, downtimeEnd);
         }
+        // Outside skärmfri tid (or when a parent turned it off) every app is open; app limits still count.
+        if (!lockActive(s, now)) return Verdict.ALLOW;
         if (s.expiresAt > now) return Verdict.ALLOW;
         boolean locked = MODE_SELECTED.equals(s.mode) ? s.blocked.contains(pkg) : !s.allowed.contains(pkg);
         return locked ? new Verdict(Verdict.LOCKED, 0) : Verdict.ALLOW;
@@ -140,10 +153,19 @@ final class LockRules {
         if (end != null) next = Math.min(next, end);
         Long start = nextDowntimeStart(s.downtimes, now);
         if (start != null) next = Math.min(next, start);
+        if (s.lockTimes != null) {
+            Long lockEnd = downtimeEnd(s.lockTimes, now);
+            if (lockEnd != null) next = Math.min(next, lockEnd);
+            Long lockStart = nextDowntimeStart(s.lockTimes, now);
+            if (lockStart != null) next = Math.min(next, lockStart);
+        }
         return Math.min(next, startOfNextDay(now));
     }
 
-    /** When the downtime that covers `now` ends, or null when no downtime is active. */
+    /**
+     * When the period of `rules` that covers `now` ends, or null when none runs. Used for downtime and
+     * for skärmfri tid (lockTimes): a period belongs to the day it starts and may end the next morning.
+     */
     static Long downtimeEnd(List<Downtime> rules, long now) {
         Calendar today = startOfDayCalendar(now);
         Calendar yesterday = (Calendar) today.clone();

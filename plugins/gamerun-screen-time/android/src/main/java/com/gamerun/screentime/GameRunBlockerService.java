@@ -69,8 +69,8 @@ public class GameRunBlockerService extends AccessibilityService {
     private long exemptAt;
     private String lastSent;
     private long lastSentAt;
-    /** Whether downtime ran at the last check; null before the first one, so starting up says nothing. */
-    private Boolean downtimeOn;
+    /** Whether the lock applied (skärmfri tid) at the last check; null before the first one, so starting up says nothing. */
+    private Boolean lockOn;
     private BroadcastReceiver screenReceiver;
 
     static boolean isRunning() {
@@ -176,23 +176,25 @@ public class GameRunBlockerService extends AccessibilityService {
                 if (left > 0) next = Math.min(next, now + Math.max(5_000, left));
             }
         }
-        announceDowntime(LockRules.downtimeEnd(rules.downtimes, now), sent);
+        announceLockTime(rules, now, sent);
         handler.postDelayed(recheck, Math.max(1_000, next - now));
     }
 
     /**
-     * Tells the child when downtime starts or ends (a parent turned it on or off, or its time came),
-     * also on the home screen where nothing gets locked yet. Not when a locked app was just sent away
-     * (that has its own message) or GameRun is in front (it shows its lock screen itself).
+     * Tells the child when skärmfri tid starts or ends (a parent turned it on or off, or its time came):
+     * the apps lock and open with earned time, or every app is open again. Also on the home screen. Not
+     * when a locked app was just sent away (it has its own message) or GameRun is in front (Hem shows it).
      */
-    private void announceDowntime(Long end, boolean sent) {
-        boolean on = end != null;
-        Boolean before = downtimeOn;
-        downtimeOn = on;
+    private void announceLockTime(LockRules.Snapshot rules, long now, boolean sent) {
+        boolean on = LockRules.lockActive(rules, now);
+        Boolean before = lockOn;
+        lockOn = on;
         if (before == null || before == on || sent || getPackageName().equals(foreground)) return;
-        String text = on
-            ? "Skärmfri tid har börjat. Telefonen är låst till " + clock(end) + "."
-            : "Skärmfri tid är slut.";
+        Long end = rules.lockTimes == null ? null : LockRules.downtimeEnd(rules.lockTimes, now);
+        String text = !on
+            ? "Skärmfri tid är slut. Alla appar är öppna."
+            : "Skärmfri tid har börjat" + (end == null ? "" : " och pågår till " + clock(end))
+                + ". Lås upp appar med din skärmtid i GameRun.";
         Toast.makeText(this, text, Toast.LENGTH_LONG).show();
     }
 

@@ -24,6 +24,14 @@ export interface ScreenTimeStatus extends LockStatus {
   blockedApp?: string;
   blockedReason?: 'locked' | 'downtime' | 'limit' | 'settings' | '';
   blockedAt?: number;
+  /**
+   * Android only: skärmfri tid. lockActive is whether the lock applies now (outside the parents' times
+   * every app is open); lockEndsAt / nextLockAt in ms, 0 when there is none; lockTimesJson as last sent.
+   */
+  lockActive?: boolean;
+  lockEndsAt?: number;
+  nextLockAt?: number;
+  lockTimesJson?: string;
 }
 interface ScreenTimePlugin {
   status(): Promise<ScreenTimeStatus>;
@@ -33,8 +41,10 @@ interface ScreenTimePlugin {
   /** Apps and websites that stay open in the "all" mode. */
   selectAllowedApps(): Promise<ScreenTimeStatus>;
   setLockMode(options: { mode: LockMode }): Promise<ScreenTimeStatus>;
-  /** json: NativeDowntime[] from src/lib/device-rules.ts. Replaces all downtime rules. */
+  /** json: NativeDowntime[] from src/lib/device-rules.ts. Replaces all downtime rules; GameRun sends "[]". */
   setDowntime(options: { json: string }): Promise<ScreenTimeStatus>;
+  /** Android only: skärmfri tid, the times the lock applies (NativeDowntime[]); [] when it is off. */
+  setLockTimes(options: { json: string }): Promise<ScreenTimeStatus>;
   /** json: NativeLimit[]. Restarts today's usage counting, so call it only when limits changed. */
   setLimits(options: { json: string }): Promise<ScreenTimeStatus>;
   selectLimitApps(options: { limitId: string; name: string }): Promise<ScreenTimeStatus>;

@@ -13,6 +13,12 @@ describe("lock screen", () => {
     expect(phoneLocked(null, now)).toBe(false);
   });
 
+  it("counts the phone as open outside skärmfri tid", () => {
+    expect(phoneLocked({ ...ready, lockActive: false }, now)).toBe(false);
+    expect(phoneLocked({ ...ready, lockActive: true }, now)).toBe(true);
+    expect(phoneLocked({ ...ready, lockActive: true, expiresAt: now + 60_000 }, now)).toBe(false);
+  });
+
   it("counts the phone as locked during downtime, also when it pauses an unlock window", () => {
     expect(phoneLocked({ ...ready, expiresAt: now + 60_000, downtimeActive: true }, now)).toBe(true);
     expect(phoneLocked({ ...ready, expiresAt: now + 60_000, downtimeActive: false }, now)).toBe(false);

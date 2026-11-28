@@ -3,6 +3,7 @@ package com.gamerun.screentime;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Calendar;
 import java.util.HashMap;
@@ -64,6 +65,49 @@ public class LockRulesTest {
         s.expiresAt = at(12, 30);
         assertEquals(LockRules.Verdict.OPEN, LockRules.decide(s, "com.google.android.youtube", at(12, 29), usage).kind);
         assertEquals(LockRules.Verdict.LOCKED, LockRules.decide(s, "com.google.android.youtube", at(12, 30), usage).kind);
+    }
+
+    @Test
+    public void outsideSkarmfriTidEveryAppIsOpen() {
+        LockRules.Snapshot s = rules();
+        s.lockTimes = new ArrayList<>(Arrays.asList(new LockRules.Downtime(ALL_DAYS, 7 * 60, 16 * 60)));
+        // Inside 07–16 the lock applies, and an unlock window with earned time opens it.
+        assertEquals(LockRules.Verdict.LOCKED, LockRules.decide(s, "com.google.android.youtube", at(12, 0), usage).kind);
+        s.expiresAt = at(12, 30);
+        assertEquals(LockRules.Verdict.OPEN, LockRules.decide(s, "com.google.android.youtube", at(12, 0), usage).kind);
+        s.expiresAt = 0;
+        // Outside it every app is open, also in the "selected" mode.
+        assertEquals(LockRules.Verdict.OPEN, LockRules.decide(s, "com.google.android.youtube", at(16, 0), usage).kind);
+        assertEquals(LockRules.Verdict.OPEN, LockRules.decide(s, "com.google.android.youtube", at(6, 59), usage).kind);
+        s.mode = LockRules.MODE_SELECTED;
+        assertEquals(LockRules.Verdict.OPEN, LockRules.decide(s, "com.zhiliaoapp.musically", at(20, 0), usage).kind);
+    }
+
+    @Test
+    public void skarmfriTidOffOpensEverythingButTheLockAppliesBeforeTheFirstTimesArrive() {
+        LockRules.Snapshot s = rules();
+        assertEquals(true, LockRules.lockActive(s, at(12, 0)));
+        s.lockTimes = new ArrayList<>();
+        assertEquals(false, LockRules.lockActive(s, at(12, 0)));
+        assertEquals(LockRules.Verdict.OPEN, LockRules.decide(s, "com.google.android.youtube", at(12, 0), usage).kind);
+    }
+
+    @Test
+    public void appLimitsStillCountOutsideSkarmfriTid() {
+        LockRules.Snapshot s = rules();
+        s.lockTimes = new ArrayList<>();
+        s.limits.add(new LockRules.Limit("a", 30));
+        s.limitApps.put("a", new HashSet<>(Arrays.asList("com.google.android.youtube")));
+        used.put("com.google.android.youtube", 30 * 60_000L);
+        assertEquals(LockRules.Verdict.LIMIT, LockRules.decide(s, "com.google.android.youtube", at(20, 0), usage).kind);
+    }
+
+    @Test
+    public void nextChangeIncludesStartAndEndOfSkarmfriTid() {
+        LockRules.Snapshot s = rules();
+        s.lockTimes = new ArrayList<>(Arrays.asList(new LockRules.Downtime(ALL_DAYS, 7 * 60, 16 * 60)));
+        assertEquals(at(16, 0), LockRules.nextChange(s, at(15, 0), 3 * 3600_000L));
+        assertEquals(at(7, 0), LockRules.nextChange(s, at(6, 30), 3 * 3600_000L));
     }
 
     @Test

@@ -32,6 +32,8 @@ export interface ScreenTimeState {
   error: string;
   limits: LimitInfo[];
   syncError: string;
+  /** When the parents' rules last reached the lock (ms), 0 before the first time. */
+  syncedAt: number;
   /** Runs a native or server call with busy/error handling; resolves true when it succeeded. */
   perform: (action: () => Promise<void>) => Promise<boolean>;
   /** Redeems minutes and unlocks the phone (retries a reserved unlock with its own minutes). */
@@ -81,8 +83,11 @@ export function ScreenTimeProvider({ children }: { children: ReactNode }) {
   // An unlock window may not reach into the next downtime (the server refuses it too).
   const nextDowntime = status?.nextDowntimeAt ?? 0;
   const untilDowntime = nextDowntime > 0 ? minutesUntil(nextDowntime, now) : Infinity;
-  const maxMinutes = Math.min(MAX_ACTIVATION, balance ?? 0, untilDowntime);
-  const { limits, syncError } = useDeviceRules(profileId, status, setStatus);
+  // After skärmfri tid ends every app is open anyway, so an unlock never needs to last longer than that.
+  const lockEndsAt = status?.lockEndsAt ?? 0;
+  const untilLockEnds = lockEndsAt > 0 ? Math.max(1, minutesUntil(lockEndsAt, now)) : Infinity;
+  const maxMinutes = Math.min(MAX_ACTIVATION, balance ?? 0, untilDowntime, untilLockEnds);
+  const { limits, syncError, syncedAt } = useDeviceRules(profileId, status, setStatus);
 
   useEffect(() => {
     if (!profileId) return;
@@ -220,6 +225,7 @@ export function ScreenTimeProvider({ children }: { children: ReactNode }) {
     error,
     limits,
     syncError,
+    syncedAt,
     perform,
     activate,
     authorize: () => leaveFor(() => screenTimePlugin.authorize()),

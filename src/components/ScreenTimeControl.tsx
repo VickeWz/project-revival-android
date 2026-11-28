@@ -5,7 +5,7 @@ import { LockSettingsDrawer } from '@/components/LockSettingsDrawer';
 import { MinutePicker } from '@/components/MinutePicker';
 import { Lock, LockKeyhole, LockOpen, Moon, ShieldCheck, Unlock, Loader2 } from 'lucide-react';
 import { useScreenTime, MAX_ACTIVATION } from '@/hooks/useScreenTime';
-import { formatClock } from '@/lib/device-rules';
+import { formatClock, formatWhen } from '@/lib/device-rules';
 import { dailyMaxReached, formatExpiry, type DailyClaim } from '@/lib/daily-screen-time';
 import { isAndroid } from '@/lib/platform';
 import { lockModeOf } from '@/lib/screen-time';
@@ -19,7 +19,7 @@ import { cn } from '@/lib/utils';
 export function ScreenTimeControl() {
   const {
     available, balance, status, setStatus, active, nextDowntime, untilDowntime, maxMinutes, pendingMinutes,
-    busy, error, limits, syncError, perform, activate, authorize, openSettings, budget,
+    busy, error, limits, syncError, syncedAt, perform, activate, authorize, openSettings, budget,
   } = useScreenTime();
   const [minutes, setMinutes] = useState(15);
   const android = isAndroid();
@@ -46,7 +46,7 @@ export function ScreenTimeControl() {
             <BudgetNote budget={budget} balance={balance} />
           </div>
           {available && status?.authorized && (
-            <LockBadge state={status.downtimeActive ? 'downtime' : active > 0 ? 'open' : 'locked'} />
+            <LockBadge state={status.downtimeActive ? 'downtime' : status.lockActive === false ? 'free' : active > 0 ? 'open' : 'locked'} />
           )}
         </div>
 
@@ -79,6 +79,16 @@ export function ScreenTimeControl() {
           <Button variant="outline" className="h-12 w-full" disabled={busy} onClick={() => setSettingsOpen(true)}>
             <LockKeyhole className="h-4 w-4" />Välj appar med förälder
           </Button>
+        ) : status.lockActive === false && !status.downtimeActive ? (
+          // Outside skärmfri tid, or a parent turned it off: nothing is locked, so there is nothing to unlock.
+          <div role="status" className="rounded-2xl bg-reward/10 p-4 text-center">
+            <p className="font-semibold">Alla appar är öppna</p>
+            <p className="text-sm text-muted-foreground">
+              {status.nextLockAt
+                ? `Skärmfri tid börjar ${formatWhen(status.nextLockAt)}. Då låses apparna och du låser upp dem med din skärmtid.`
+                : 'Skärmfri tid är av. Du sparar din skärmtid tills den behövs.'}
+            </p>
+          </div>
         ) : status.downtimeActive ? (
           <div role="status" className="rounded-2xl bg-muted/60 p-4 text-center">
             <p className="font-semibold">Skärmfri tid</p>
@@ -121,11 +131,20 @@ export function ScreenTimeControl() {
                 ? `Telefonen är låst utanför tiden, utom ${allowed} alltid ${allowed === 1 ? 'tillåten' : 'tillåtna'}.`
                 : `${status.selectionCount} valda appar${android ? '' : ' och kategorier'} är spärrade utanför tiden.`}
               {untilDowntime <= MAX_ACTIVATION && ` Skärmfri tid börjar ${formatClock(nextDowntime)}.`}
+              {!!status.lockEndsAt && ` Skärmfri tid pågår till ${formatClock(status.lockEndsAt)}, sedan är alla appar öppna.`}
             </p>
           </div>
         )}
 
-        {syncError && available && status?.authorized && <p className="text-xs text-destructive">{syncError}</p>}
+        {syncError && available && (status?.authorized || status?.accessibilityEnabled) && <p className="text-xs text-destructive">{syncError}</p>}
+        {/* Shows that a parent's change has reached this phone: it updates within seconds. */}
+        {!syncError && available && syncedAt > 0 && status?.lockActive !== undefined && (
+          <p className="text-xs text-muted-foreground">
+            Skärmfri tid: {status.lockActive
+              ? (status.lockEndsAt ? `på till ${formatClock(status.lockEndsAt)}` : 'på')
+              : 'av just nu'} · hämtad {formatClock(syncedAt)}
+          </p>
+        )}
 
         <div className="space-y-1 border-t border-white/[0.06] pt-3">
           <AskParentTime />
@@ -175,6 +194,7 @@ function BudgetNote({ budget, balance }: { budget: DailyClaim | null; balance: n
 const BADGES = {
   locked: { icon: Lock, label: 'Låst', className: 'bg-white/[0.06] text-muted-foreground' },
   open: { icon: LockOpen, label: 'Upplåst', className: 'bg-reward/15 text-reward' },
+  free: { icon: LockOpen, label: 'Öppet', className: 'bg-reward/15 text-reward' },
   downtime: { icon: Moon, label: 'Skärmfri tid', className: 'bg-white/[0.06] text-muted-foreground' },
 } as const;
 

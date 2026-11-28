@@ -8,6 +8,7 @@ import { useNavigate, useSearchParams } from "@/lib/router-compat";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { cn } from "@/lib/utils";
+import { loadChildDevice } from "@/lib/device-binding";
 import {
   DAY_KEYS, DAY_LABELS, MIN_DOWNTIME_MINUTES, clockToMinutes, downtimeLength, downtimeNow, formatWhen, isValidDowntime,
 } from "@/lib/device-rules";
@@ -15,10 +16,10 @@ import {
 const genitive = (name: string) => (/[sxz]$/i.test(name) ? name : `${name}s`);
 
 /**
- * Skärmfri tid for one child (?childId=): a daily period when the child's phone is locked
- * except always-allowed apps, and earned time cannot be used. The switch saves at once; while it
- * is on, the phone is locked during the chosen times. Enforced on the phone (Android's lock service,
- * DeviceActivity on iPhone) and on the server by redeem_screen_time.
+ * Skärmfri tid for one child (?childId=): the times the child's apps are locked, except always-allowed
+ * apps; the child unlocks them with earned screen time. Outside the times, or when the switch is off,
+ * every app is open. The switch saves at once. Enforced by Android's lock service (setLockTimes); the
+ * iPhone lock does not know the times yet and stays locked outside unlock windows.
  */
 export default function Downtime() {
   const navigate = useNavigate();
@@ -27,9 +28,10 @@ export default function Downtime() {
   const { profile } = useAuth();
 
   const [isEnabled, setIsEnabled] = useState(false);
-  const [startTime, setStartTime] = useState("21:00");
-  const [endTime, setEndTime] = useState("07:00");
+  const [startTime, setStartTime] = useState("07:00");
+  const [endTime, setEndTime] = useState("16:00");
   const [selectedDays, setSelectedDays] = useState<string[]>([...DAY_KEYS]);
+  const [platform, setPlatform] = useState<"ios" | "android" | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [childName, setChildName] = useState("");
@@ -52,6 +54,7 @@ export default function Downtime() {
       }
       setLoading(false);
     });
+    void loadChildDevice(childId).then((device) => { if (!cancelled) setPlatform(device?.platform ?? null); });
     return () => { cancelled = true; };
   }, [profile?.id, childId]);
 
@@ -69,7 +72,7 @@ export default function Downtime() {
   const stateAt = (enabled: boolean, at: number) =>
     downtimeNow([{ start_time: startTime, end_time: endTime, days_enabled: selectedDays, is_enabled: enabled }], at);
   const current = stateAt(isEnabled, now);
-  const summary = !isEnabled ? "Av"
+  const summary = !isEnabled ? "Av – alla appar är öppna"
     : current.active && current.until ? `Pågår nu, till ${formatWhen(current.until, now)}`
     : current.next ? `${startTime}–${endTime}, börjar ${formatWhen(current.next, now)}`
     : `${startTime}–${endTime}`;
@@ -95,9 +98,9 @@ export default function Downtime() {
       setNow(at);
       const after = stateAt(enabled, at);
       const Phone = phone.charAt(0).toUpperCase() + phone.slice(1);
-      if (!enabled) toast.success("Skärmfri tid är av", { description: `${Phone} kan användas med intjänad tid igen.` });
-      else if (after.active && after.until) toast.success(`Skärmfri tid är på – ${phone} låses nu`, { description: `Till ${formatWhen(after.until, at)}.` });
-      else toast.success("Skärmfri tid är på", { description: after.next ? `${Phone} låses ${formatWhen(after.next, at)}.` : undefined });
+      if (!enabled) toast.success("Skärmfri tid är av", { description: `Alla appar på ${phone} är öppna.` });
+      else if (after.active && after.until) toast.success(`Skärmfri tid är på – ${phone} låses nu`, { description: `Till ${formatWhen(after.until, at)}. Barnet låser upp med sin skärmtid.` });
+      else toast.success("Skärmfri tid är på", { description: after.next ? `${Phone} låses ${formatWhen(after.next, at)}. Fram till dess är alla appar öppna.` : undefined });
       return true;
     } catch {
       toast.error("Kunde inte spara skärmfri tid");
@@ -113,7 +116,8 @@ export default function Downtime() {
   return (
     <AppScreen nav={false} back={{ label: childName || "Tillbaka", onClick: back }} title="Skärmfri tid">
       <p className="-mt-4 text-muted-foreground">
-        Under skärmfri tid är {phone} låst utom alltid tillåtna appar. Intjänad tid kan inte användas.
+        Under skärmfri tid är apparna på {phone} låsta, utom alltid tillåtna appar. Barnet låser upp dem med sin
+        intjänade skärmtid. Utanför tiderna, eller när skärmfri tid är av, är alla appar öppna.
       </p>
 
       {loading ? (
@@ -188,10 +192,15 @@ export default function Downtime() {
           )}
 
           <p className="rounded-2xl bg-muted/60 p-4 text-sm text-muted-foreground">
-            När skärmfri tid är på är {phone} låst under valda tider och dagar. Reglaget sparas direkt och når telefonen
-            inom några sekunder när GameRun är igång där, annars när GameRun öppnas. Av låser upp skärmfri tid men inte
-            appgränser. Har ni två föräldrar gäller båda era scheman.
+            Reglaget sparas direkt och når telefonen inom några sekunder när GameRun är igång där, annars när GameRun
+            öppnas. Appgränser gäller hela dagen. Har ni två föräldrar är apparna låsta under båda era tider.
           </p>
+          {platform === "ios" && (
+            <p className="rounded-2xl bg-muted/60 p-4 text-sm text-muted-foreground">
+              {phone.charAt(0).toUpperCase() + phone.slice(1)} är en iPhone. Där gäller tiderna först när iPhone-appen har
+              uppdaterats; till dess är apparna låsta utom när barnet har låst upp med skärmtid.
+            </p>
+          )}
 
           {isEnabled && (
             <Button className="h-14 w-full text-base" onClick={() => void handleSave()} disabled={saving || !valid}>
