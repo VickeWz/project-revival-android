@@ -86,6 +86,7 @@ Om knappen för GameRun skärmtidslås är grå eller säger **Begränsad instä
 - På iPhone skyddar Apples Familjedelning låset. På Android kan den som har full tillgång till telefonen ändå ta bort låset, till exempel genom att starta i felsäkert läge eller återställa telefonen. Det går inte att hindra utan att telefonen hanteras av en organisation (Device Owner).
 - Vissa telefoner (till exempel Xiaomi, Huawei, OnePlus och ibland Samsung) stänger av tjänster för att spara batteri. Om låset slutar fungera: Inställningar → Appar → GameRun → Batteri → **Ingen begränsning** eller **Obegränsad**.
 - Steg från Health Connect kräver att något skriver steg dit: telefonens egen stegräkning (finns på nyare telefoner), Google Fit, Samsung Health eller Fitbit. Under ett pass visar GameRun telefonens stegräknare direkt, men tiden räknas från Health Connect när passet avslutas, precis som med Hälsa på iPhone.
+- Under ett pass mäter GameRun sträckan med GPS, så att steg på stället inte ger tid. Första passet frågar efter plats: välj **Exakt** och **Medan appen används**. Medan passet pågår visas en avisering ”Pass pågår”; den gör att GPS:en fortsätter med skärmen avstängd och försvinner när passet avslutas. Bara sträckan sparas, inte var barnet har varit.
 
 ---
 
@@ -110,3 +111,4 @@ Om knappen för GameRun skärmtidslås är grå eller säger **Begränsad instä
 - **Tillgänglighet:** Google kräver en deklaration i Play Console för appar som använder tillgänglighetstjänsten utan att vara ett hjälpmedel, plus en tydlig förklaring i appen. Rutan före Inställningar är den förklaringen. Tjänsten är markerad som `isAccessibilityTool="false"`.
 - **Health Connect:** Google granskar appar som läser hälsodata. Integritetssidan `public/privacypolicy.html` visas när någon trycker på integritetspolicyn i Health Connect. Gå igenom texten innan appen släpps.
 - **Användningsåtkomst** (`PACKAGE_USAGE_STATS`) ges av användaren i Inställningar och behöver ingen ansökan.
+- **Plats under pass:** appen använder exakt plats och en förgrundstjänst av typen plats (`FOREGROUND_SERVICE_LOCATION`) bara medan ett pass som barnet startat pågår. Play Console kräver en deklaration av förgrundstjänsten (träning som användaren startar) och att platsanvändningen beskrivs i integritetspolicyn. Ingen platsåtkomst i bakgrunden begärs.

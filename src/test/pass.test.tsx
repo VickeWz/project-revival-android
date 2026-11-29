@@ -7,6 +7,10 @@ const mocks = vi.hoisted(() => ({
   query: vi.fn(),
   search: '',
   onData: undefined as undefined | ((data: { steps: number; distance: number; activeMinutes: number }) => void),
+  onGps: undefined as undefined | ((meters: number | null, running: boolean) => void),
+  gpsStatus: 'running' as string,
+  gpsMeters: 0 as number | null,
+  stopPassDistance: vi.fn(),
 }));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ profile: { id: 'child-profile' } }) }));
 vi.mock('@/lib/router-compat', () => ({
@@ -21,7 +25,6 @@ vi.mock('@/integrations/supabase/client', () => ({ supabase: { from: () => mocks
 vi.mock('@/services/healthKit', () => ({ healthKitService: {
   requestAuthorization: async () => true,
   getPassData: mocks.getPassData,
-  calculateScreenTimeEarned: (data: { steps: number }) => Math.floor(data.steps / 200),
   watchData: (_read: unknown, onData: typeof mocks.onData) => { mocks.onData = onData; return () => {}; },
 } }));
 
@@ -29,11 +32,21 @@ import Pass from '@/screens/Pass';
 
 vi.mock('@/services/passTracking', () => ({
   watchPassData: (_session: unknown, onData: typeof mocks.onData) => { mocks.onData = onData; return () => {}; },
+  startPassDistance: async () => mocks.gpsStatus,
+  watchPassDistance: (_id: string, onReading: typeof mocks.onGps) => { mocks.onGps = onReading; return () => {}; },
+  stopPassDistance: mocks.stopPassDistance,
+}));
+// A child of unknown age: 200 steps = 1 min, 1 km = 2 min extra, at most 30 min from everyday steps.
+vi.mock('@/hooks/useMovementFormula', () => ({
+  useMovementFormula: () => ({ formula: { age: null, stepsPerMinute: 200, minutesPerKm: 2, dailyStepsMaxMinutes: 30 } }),
 }));
 
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.search = '';
+  mocks.gpsStatus = 'running';
+  mocks.gpsMeters = 150;
+  mocks.stopPassDistance.mockImplementation(async () => mocks.gpsMeters);
   const chain = { select: vi.fn(), eq: vi.fn(), order: vi.fn(), limit: vi.fn(), maybeSingle: vi.fn() };
   chain.select.mockReturnValue(chain);
   chain.eq.mockReturnValue(chain);
@@ -86,16 +99,54 @@ it('starts a round of five questions from a subject and saves it once at the end
   expect(mocks.rpc).toHaveBeenCalledWith('complete_task_round', expect.objectContaining({ p_subject: 'matte', p_level: 1, p_total: 5 }));
 });
 
-it('updates each received step and earned minute while the pass stays active', async () => {
+it('counts steps only as far as the GPS distance allows while the pass stays active', async () => {
   await startPass();
   const { act } = await import('@testing-library/react');
-  const samples: Array<[number, number]> = [[199, 0], [200, 1], [201, 1], [400, 2]];
+  // 400 m confirms up to 1 000 steps and adds 0.8 min (2 min per km).
+  act(() => mocks.onGps?.(400, true));
+  expect(screen.getByText('Sträcka (GPS)')).toBeInTheDocument();
+  const samples: Array<[number, number]> = [[199, 1], [200, 1], [240, 2], [1000, 5], [3000, 5]];
   for (const [steps, minutes] of samples) {
     act(() => mocks.onData?.({ steps, distance: 110, activeMinutes: 1 }));
-    expect(screen.getByLabelText('Steg under passet')).toHaveTextContent(String(steps));
+    // Thousands are grouped with a space ("3 000").
+    expect(screen.getByLabelText('Steg under passet').textContent).toMatch(new RegExp(`^${String(steps).replace(/\B(?=(\d{3})+$)/g, '\\s')}$`));
     expect(screen.getByLabelText('Intjänade minuter')).toHaveTextContent(String(minutes));
   }
+  expect(screen.getByText('Steg utan sträcka räknas som vardagssteg.')).toBeInTheDocument();
   expect(mocks.rpc).not.toHaveBeenCalled();
+});
+
+it('shaking the phone on the spot earns nothing in a pass', async () => {
+  await startPass();
+  const { act } = await import('@testing-library/react');
+  act(() => mocks.onGps?.(0, true));
+  act(() => mocks.onData?.({ steps: 3000, distance: 2000, activeMinutes: 5 }));
+  expect(screen.getByLabelText('Intjänade minuter')).toHaveTextContent('0');
+});
+
+it('runs without GPS, tells the child why and saves the steps as everyday steps', async () => {
+  mocks.gpsStatus = 'denied';
+  mocks.gpsMeters = null;
+  mocks.getPassData.mockResolvedValue({ steps: 600, distance: 400, activeMinutes: 5 });
+  mocks.rpc.mockResolvedValue({ data: { earned_minutes: 0, balance: 10 }, error: null });
+  await startPass();
+  expect(await screen.findByText('Tillåt exakt plats för GameRun så räknas passet.')).toBeInTheDocument();
+  expect(screen.getByText(/Stegen räknas som vardagssteg\. Steg utanför pass ger högst 30 min per dag\./)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Avsluta pass' }));
+  await screen.findByText('Passet är sparat');
+  expect(screen.getByText('Passet hade ingen GPS, så stegen räknas som vardagssteg när du öppnar Hem.')).toBeInTheDocument();
+  expect(mocks.rpc).toHaveBeenCalledWith('complete_step_pass', expect.objectContaining({ p_steps: 600, p_gps_meters: null }));
+});
+
+it('saves with the old call while the database does not know the GPS distance yet', async () => {
+  mocks.getPassData.mockResolvedValue({ steps: 200, distance: 110, activeMinutes: 1 });
+  mocks.rpc.mockResolvedValueOnce({ data: null, error: { code: 'PGRST202', message: 'Could not find the function public.complete_step_pass' } })
+    .mockResolvedValueOnce({ data: { earned_minutes: 1, balance: 11 }, error: null });
+  fireEvent.click(await startPass());
+  await screen.findByText('Bra jobbat!');
+  expect(mocks.rpc).toHaveBeenCalledTimes(2);
+  expect(mocks.rpc.mock.calls[0]?.[1]).toHaveProperty('p_gps_meters', 150);
+  expect(mocks.rpc.mock.calls[1]?.[1]).not.toHaveProperty('p_gps_meters');
 });
 
 it('saves one minute for a 200-step pass and shows the result screen', async () => {
@@ -105,7 +156,7 @@ it('saves one minute for a 200-step pass and shows the result screen', async () 
   await screen.findByText('Bra jobbat!');
   expect(screen.getByText('+1 min')).toBeInTheDocument();
   expect(screen.getByText('11 min')).toBeInTheDocument();
-  expect(mocks.rpc).toHaveBeenCalledWith('complete_step_pass', expect.objectContaining({ p_steps: 200 }));
+  expect(mocks.rpc).toHaveBeenCalledWith('complete_step_pass', expect.objectContaining({ p_steps: 200, p_gps_meters: 150 }));
 });
 
 it('shows session steps and credits 5 minutes from the final 1000-step read', async () => {
@@ -119,7 +170,7 @@ it('shows session steps and credits 5 minutes from the final 1000-step read', as
   await screen.findByText('15 min');
   expect(screen.getByText('+5 min')).toBeInTheDocument();
   expect(mocks.rpc).toHaveBeenCalledTimes(1);
-  expect(mocks.rpc).toHaveBeenCalledWith('complete_step_pass', expect.objectContaining({ p_steps: 1000, p_distance: 700 }));
+  expect(mocks.rpc).toHaveBeenCalledWith('complete_step_pass', expect.objectContaining({ p_steps: 1000, p_distance: 700, p_gps_meters: 150 }));
 });
 
 it('retains the session identifier on a failed save so retry cannot double-credit', async () => {
@@ -132,4 +183,6 @@ it('retains the session identifier on a failed save so retry cannot double-credi
   await screen.findByText('20 min');
   expect(mocks.rpc).toHaveBeenCalledTimes(2);
   expect(mocks.rpc.mock.calls[0]?.[1]).toEqual(mocks.rpc.mock.calls[1]?.[1]);
+  // The GPS stopped at the first tap; the retry sends the same distance.
+  expect(mocks.stopPassDistance).toHaveBeenCalledTimes(1);
 });

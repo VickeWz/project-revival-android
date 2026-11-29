@@ -34,7 +34,7 @@ const parentSteps: OnboardingStep[] = [
   {
     icon: <Target className="w-8 h-8" />,
     title: "Steg och skärmtid",
-    description: "Varje 200 steg under ett pass ger 1 minut skärmtid.",
+    description: "Steg och sträcka ger skärmtid. Äldre barn behöver fler steg, och du kan anpassa det för varje barn.",
     color: "gradient-activity"
   },
   {
@@ -61,7 +61,7 @@ const childSteps: OnboardingStep[] = [
   {
     icon: <Activity className="w-8 h-8" />,
     title: "Tjäna skärmtid",
-    description: "Varje 200 steg ger 1 minut skärmtid. När passet avslutas sparas tiden.",
+    description: "Steg och sträcka ger skärmtid. Sträckan mäts med GPS. När passet avslutas sparas tiden.",
     color: "gradient-reward"
   }
 ];

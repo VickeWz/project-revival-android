@@ -1,16 +1,26 @@
 import Capacitor
+import CoreLocation
 import CoreMotion
 
 @objc(GameRunMotionPlugin)
-public class GameRunMotionPlugin: CAPPlugin, CAPBridgedPlugin {
+public class GameRunMotionPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate {
     public let identifier = "GameRunMotionPlugin"
     public let jsName = "GameRunMotion"
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "start", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "stop", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "stop", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "startDistance", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "distance", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "stopDistance", returnType: CAPPluginReturnPromise)
     ]
     private let pedometer = CMPedometer()
     private var sessionId: String?
+
+    // GPS distance during a pass (only the distance is kept; no positions are saved or sent).
+    private var locationManager: CLLocationManager?
+    private var distanceSession: String?
+    private var gps = GpsDistance()
+    private var pendingDistanceCall: CAPPluginCall?
 
     @objc func start(_ call: CAPPluginCall) {
         guard let id = call.getString("sessionId"), let milliseconds = call.getDouble("startedAt") else {
@@ -65,5 +75,169 @@ public class GameRunMotionPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    deinit { pedometer.stopUpdates() }
+    /// Starts measuring the pass's distance with GPS. Resolves { status }: "running", "denied"
+    /// (no precise location), "off" (Location Services off) or "unavailable" (the app lacks the
+    /// location description in Info.plist). The pass runs either way.
+    @objc func startDistance(_ call: CAPPluginCall) {
+        guard let id = call.getString("sessionId"), !id.isEmpty, id.count <= 64 else {
+            call.reject("Okänt pass.")
+            return
+        }
+        // iOS terminates an app asking for location without its privacy description.
+        guard let usage = Bundle.main.object(forInfoDictionaryKey: "NSLocationWhenInUseUsageDescription") as? String,
+              !usage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            call.resolve(["status": "unavailable"])
+            return
+        }
+        // Asked here, off the main thread, where it may take a moment.
+        guard CLLocationManager.locationServicesEnabled() else {
+            call.resolve(["status": "off"])
+            return
+        }
+        DispatchQueue.main.async {
+            let manager = self.locationManager ?? CLLocationManager()
+            self.locationManager = manager
+            manager.delegate = self
+            manager.stopUpdatingLocation()
+            self.pendingDistanceCall?.resolve(["status": "off"])
+            self.pendingDistanceCall = nil
+            self.distanceSession = id
+            self.gps = GpsDistance()
+            switch manager.authorizationStatus {
+            case .notDetermined:
+                self.pendingDistanceCall = call
+                manager.requestWhenInUseAuthorization()
+            case .authorizedWhenInUse, .authorizedAlways:
+                self.beginDistance(call)
+            default:
+                self.distanceSession = nil
+                call.resolve(["status": "denied"])
+            }
+        }
+    }
+
+    public func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        guard let call = pendingDistanceCall else { return }
+        switch manager.authorizationStatus {
+        case .notDetermined:
+            return
+        case .authorizedWhenInUse, .authorizedAlways:
+            pendingDistanceCall = nil
+            beginDistance(call)
+        default:
+            pendingDistanceCall = nil
+            distanceSession = nil
+            call.resolve(["status": "denied"])
+        }
+    }
+
+    private func beginDistance(_ call: CAPPluginCall) {
+        guard let manager = locationManager, distanceSession != nil else {
+            call.resolve(["status": "off"])
+            return
+        }
+        // "Approximate location" is kilometers off: no use for a walk.
+        if manager.accuracyAuthorization == .reducedAccuracy {
+            distanceSession = nil
+            call.resolve(["status": "denied"])
+            return
+        }
+        manager.desiredAccuracy = kCLLocationAccuracyBest
+        manager.distanceFilter = kCLDistanceFilterNone
+        manager.activityType = .fitness
+        manager.pausesLocationUpdatesAutomatically = false
+        // Keeps measuring with the screen off, but only with the "location" background mode in
+        // Info.plist (setting this without it stops the app).
+        if let modes = Bundle.main.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String], modes.contains("location") {
+            manager.allowsBackgroundLocationUpdates = true
+            manager.showsBackgroundLocationIndicator = true
+        }
+        manager.startUpdatingLocation()
+        call.resolve(["status": "running"])
+    }
+
+    public func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        guard distanceSession != nil else { return }
+        for location in locations {
+            gps.add(
+                latitude: location.coordinate.latitude,
+                longitude: location.coordinate.longitude,
+                accuracy: location.horizontalAccuracy,
+                millis: Int64(location.timestamp.timeIntervalSince1970 * 1000)
+            )
+        }
+    }
+
+    public func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        // Core Location keeps trying by itself (for example indoors); the distance just stays as it is.
+    }
+
+    /// { meters (-1 without GPS), fixes, running } for the pass.
+    @objc func distance(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            call.resolve(self.reading(call.getString("sessionId")))
+        }
+    }
+
+    /// Stops the GPS and resolves the pass's final distance.
+    @objc func stopDistance(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            let result = self.reading(call.getString("sessionId"))
+            // An old screen's cleanup must not stop a newer pass.
+            if let id = call.getString("sessionId"), id == self.distanceSession {
+                self.stopLocation()
+            }
+            call.resolve(result)
+        }
+    }
+
+    private func reading(_ id: String?) -> [String: Any] {
+        guard let id = id, id == distanceSession else { return ["meters": -1, "fixes": 0, "running": false] }
+        return ["meters": gps.meters, "fixes": gps.fixes, "running": true]
+    }
+
+    private func stopLocation() {
+        locationManager?.stopUpdatingLocation()
+        if locationManager?.allowsBackgroundLocationUpdates == true {
+            locationManager?.allowsBackgroundLocationUpdates = false
+        }
+        distanceSession = nil
+    }
+
+    deinit {
+        pedometer.stopUpdates()
+        locationManager?.stopUpdatingLocation()
+    }
+}
+
+/// The distance walked or run during a pass, with the same rules as GpsDistance.java in the
+/// Android plugin: a fix counts only once it is further from the last counted point than both
+/// fixes' accuracy together (at least 15 m), so standing still or shaking the phone adds nothing;
+/// fixes less accurate than 30 m are skipped; a stretch faster than 7 m/s (a car) does not count.
+struct GpsDistance {
+    static let maxAccuracy = 30.0
+    static let minMove = 15.0
+    static let maxSpeed = 7.0
+
+    private var point: (latitude: Double, longitude: Double, accuracy: Double, millis: Int64)?
+    private(set) var meters = 0.0
+    private(set) var fixes = 0
+
+    mutating func add(latitude: Double, longitude: Double, accuracy: Double, millis: Int64) {
+        guard latitude.isFinite, longitude.isFinite, abs(latitude) <= 90, abs(longitude) <= 180,
+              accuracy > 0, accuracy <= GpsDistance.maxAccuracy else { return }
+        fixes += 1
+        guard let last = point else {
+            point = (latitude: latitude, longitude: longitude, accuracy: accuracy, millis: millis)
+            return
+        }
+        guard millis > last.millis else { return }
+        let moved = CLLocation(latitude: last.latitude, longitude: last.longitude)
+            .distance(from: CLLocation(latitude: latitude, longitude: longitude))
+        // Still near the point: wait (moving the point here would lose the stretch walked so far).
+        guard moved >= max(GpsDistance.minMove, last.accuracy + accuracy) else { return }
+        let seconds = Double(millis - last.millis) / 1000
+        if moved / seconds <= GpsDistance.maxSpeed { meters += moved }
+        point = (latitude: latitude, longitude: longitude, accuracy: accuracy, millis: millis)
+    }
 }

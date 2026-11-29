@@ -2,11 +2,14 @@ package com.gamerun.motion;
 
 import android.Manifest;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
+import android.location.LocationManager;
 import android.os.Build;
 import android.provider.Settings;
 import com.getcapacitor.JSObject;
@@ -23,13 +26,23 @@ import com.getcapacitor.annotation.PermissionCallback;
  * cumulative steps since the pass started as "motionUpdate"; rewards still come from Health Connect.
  * The step counter often reports only every few seconds, so the step detector (one event per step)
  * moves the number in between; each counter reading then sets it to the counter's total again.
+ *
+ * startDistance/distance/stopDistance measure the pass's distance with GPS (PassLocationService),
+ * which the database uses to check that the steps were taken while moving.
  */
 @CapacitorPlugin(
     name = "GameRunMotion",
-    permissions = { @Permission(alias = GameRunMotionPlugin.ACTIVITY, strings = { Manifest.permission.ACTIVITY_RECOGNITION }) }
+    permissions = {
+        @Permission(alias = GameRunMotionPlugin.ACTIVITY, strings = { Manifest.permission.ACTIVITY_RECOGNITION }),
+        @Permission(
+            alias = GameRunMotionPlugin.LOCATION,
+            strings = { Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION }
+        )
+    }
 )
 public class GameRunMotionPlugin extends Plugin implements SensorEventListener {
     static final String ACTIVITY = "activity";
+    static final String LOCATION = "location";
     private static final String PREFS = "gamerun.motion";
 
     private SensorManager sensors;
@@ -102,10 +115,92 @@ public class GameRunMotionPlugin extends Plugin implements SensorEventListener {
         call.resolve();
     }
 
+    /**
+     * Starts measuring the pass's distance with GPS. Resolves { status }: "running", "denied" (no
+     * precise location) or "off" (location is turned off on the phone). The pass runs either way.
+     */
+    @PluginMethod
+    public void startDistance(PluginCall call) {
+        String id = call.getString("sessionId");
+        if (id == null || id.isEmpty() || id.length() > 64) {
+            call.reject("Okänt pass.");
+            return;
+        }
+        if (!preciseLocation()) {
+            requestPermissionForAlias(LOCATION, call, "locationPermission");
+            return;
+        }
+        beginDistance(call);
+    }
+
+    @PermissionCallback
+    private void locationPermission(PluginCall call) {
+        if (preciseLocation()) beginDistance(call);
+        else resolveStatus(call, "denied");
+    }
+
+    /** "Approximate" location (Android 12+) is a few kilometers off: no use for a walk. */
+    private boolean preciseLocation() {
+        return getContext().checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void beginDistance(PluginCall call) {
+        LocationManager manager = (LocationManager) getContext().getSystemService(Context.LOCATION_SERVICE);
+        if (manager == null || !manager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+            resolveStatus(call, "off");
+            return;
+        }
+        String id = call.getString("sessionId");
+        PassGps.start(id);
+        try {
+            getContext().startForegroundService(new Intent(getContext(), PassLocationService.class));
+        } catch (RuntimeException e) {
+            // Android 12+ refuses when GameRun is not on screen.
+            PassGps.stop(id);
+            resolveStatus(call, "off");
+            return;
+        }
+        resolveStatus(call, "running");
+    }
+
+    private void resolveStatus(PluginCall call, String status) {
+        JSObject result = new JSObject();
+        result.put("status", status);
+        call.resolve(result);
+    }
+
+    /** { meters (-1 without GPS), fixes, running } for the pass. */
+    @PluginMethod
+    public void distance(PluginCall call) {
+        call.resolve(reading(call.getString("sessionId")));
+    }
+
+    /** Stops the GPS and resolves the pass's final distance. */
+    @PluginMethod
+    public void stopDistance(PluginCall call) {
+        String id = call.getString("sessionId");
+        JSObject result = reading(id);
+        if (PassGps.stop(id)) getContext().stopService(new Intent(getContext(), PassLocationService.class));
+        call.resolve(result);
+    }
+
+    private JSObject reading(String id) {
+        JSObject result = new JSObject();
+        result.put("meters", PassGps.meters(id));
+        result.put("fixes", PassGps.fixes(id));
+        result.put("running", PassGps.running(id));
+        return result;
+    }
+
     @Override
     protected void handleOnDestroy() {
         if (listening && sensors != null) sensors.unregisterListener(this);
         listening = false;
+        // The pass on screen is gone with the app: no notification may be left behind.
+        if (PassGps.active()) {
+            PassGps.stopAll();
+            getContext().stopService(new Intent(getContext(), PassLocationService.class));
+        }
         super.handleOnDestroy();
     }
 

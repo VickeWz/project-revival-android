@@ -7,6 +7,8 @@ import { ThemeChoice } from "@/components/ThemeChoice";
 import { ActivityGoalModal } from "@/components/settings/ActivityGoalModal";
 import { useAuth } from "@/hooks/useAuth";
 import { useActivityGoal } from "@/hooks/useActivityGoal";
+import { useMovementFormula } from "@/hooks/useMovementFormula";
+import { describeKm, describeSteps } from "@/lib/movement-formula";
 import { useNavigate } from "@/lib/router-compat";
 import { healthKitService } from "@/services/healthKit";
 import { healthAccessHint, healthAppName } from "@/lib/platform";
@@ -19,6 +21,7 @@ export default function Settings() {
   const { profile, signOut } = useAuth();
   const isChild = profile?.role === "child";
   const { dailyStepGoal, updateGoal, loading: goalLoading, error: goalError } = useActivityGoal();
+  const { formula } = useMovementFormula();
   const [healthKitEnabled, setHealthKitEnabled] = useState(false);
   const [isHealthKitAvailable] = useState(healthKitService.isAvailable());
   const [goalModalOpen, setGoalModalOpen] = useState(false);
@@ -79,7 +82,7 @@ export default function Settings() {
             description={goalLoading ? "Laddar…" : goalError ? "Kunde inte hämta stegmålet" : `${dailyStepGoal.toLocaleString("sv-SE")} steg`}
             {...(!goalLoading && !goalError ? { onClick: () => setGoalModalOpen(true) } : {})}
           />
-          <Row icon={<Clock className="h-5 w-5" />} title="Skärmtid från steg" description="200 steg = 1 minut" />
+          <Row icon={<Clock className="h-5 w-5" />} title="Skärmtid från steg" description={`${describeSteps(formula)} · ${describeKm(formula)}`} />
         </Group>
       ) : (
         <Group title="Konto">

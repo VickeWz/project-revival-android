@@ -2,9 +2,14 @@ import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor
 import { healthKitService, type HealthData } from '@/services/healthKit';
 
 interface MotionReading { sessionId: string; steps: number; distance?: number | undefined }
+/** GPS distance of a pass: meters is -1 when the pass has no GPS. */
+interface DistanceReading { meters: number; fixes: number; running: boolean }
 interface MotionPlugin {
   start(options: { sessionId: string; startedAt: number }): Promise<void>;
   stop(options: { sessionId: string }): Promise<void>;
+  startDistance(options: { sessionId: string }): Promise<{ status: string }>;
+  distance(options: { sessionId: string }): Promise<DistanceReading>;
+  stopDistance(options: { sessionId: string }): Promise<DistanceReading>;
   addListener(event: 'motionUpdate', callback: (data: MotionReading) => void): Promise<PluginListenerHandle>;
   addListener(event: 'motionError', callback: (data: { sessionId: string }) => void): Promise<PluginListenerHandle>;
 }
@@ -79,4 +84,61 @@ export function watchPassData(
       void motion.stop({ sessionId: session.id }).catch(() => {});
     }
   };
+}
+/**
+ * GPS during a pass: "running", "denied" (no precise location), "off" (location turned off) or
+ * "unavailable" (the web, or an app build without GPS in its motion plugin).
+ */
+export type PassGpsStatus = 'running' | 'denied' | 'off' | 'unavailable';
+
+const hasGps = () => ['ios', 'android'].includes(Capacitor.getPlatform()) && Capacitor.isPluginAvailable('GameRunMotion');
+
+const metersOf = (reading: DistanceReading | undefined) =>
+  reading && typeof reading.meters === 'number' && Number.isFinite(reading.meters) && reading.meters >= 0 ? reading.meters : null;
+
+/**
+ * Starts measuring the pass's distance with GPS; the database checks the pass's steps against it,
+ * so shaking the phone on the spot earns nothing. Never throws: the pass runs either way.
+ */
+export async function startPassDistance(sessionId: string): Promise<PassGpsStatus> {
+  if (!hasGps()) return 'unavailable';
+  try {
+    const { status } = await motion.startDistance({ sessionId });
+    return status === 'running' || status === 'denied' || status === 'off' ? status : 'unavailable';
+  } catch {
+    return 'unavailable';
+  }
+}
+
+/** Reads the distance every few seconds while the pass runs (null: no GPS for this pass). */
+export function watchPassDistance(
+  sessionId: string,
+  onReading: (meters: number | null, running: boolean) => void,
+  everyMs = 3000,
+): () => void {
+  let stopped = false;
+  const read = async () => {
+    try {
+      const reading = await motion.distance({ sessionId });
+      if (!stopped) onReading(metersOf(reading), reading.running === true);
+    } catch {
+      // The next reading tries again.
+    }
+  };
+  void read();
+  const timer = setInterval(() => void read(), everyMs);
+  return () => {
+    stopped = true;
+    clearInterval(timer);
+  };
+}
+
+/** Stops the GPS and returns the pass's distance in meters, or null when it had no GPS. */
+export async function stopPassDistance(sessionId: string): Promise<number | null> {
+  if (!hasGps()) return null;
+  try {
+    return metersOf(await motion.stopDistance({ sessionId }));
+  } catch {
+    return null;
+  }
 }

@@ -12,6 +12,11 @@ describe('active pass rules', () => {
     expect(stepsToNextMinute(199)).toBe(1);
     expect(stepsToNextMinute(200)).toBe(200);
   });
+  it("uses the child's own steps per minute when given", () => {
+    expect(earnedScreenMinutes(299, 150)).toBe(1);
+    expect(earnedScreenMinutes(300, 150)).toBe(2);
+    expect(stepsToNextMinute(300, 250)).toBe(200);
+  });
   it('shows every complete meter through 100 meters', () => {
     expect(formatPassDistance(0)).toBe('0 m');
     expect(formatPassDistance(1)).toBe('1 m');

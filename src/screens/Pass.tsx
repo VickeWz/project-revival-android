@@ -3,13 +3,16 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { motion } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { STEPS_PER_MINUTE, formatPassDistance, stepsToNextMinute } from "@/lib/pass-metrics";
+import { formatPassDistance } from "@/lib/pass-metrics";
+import { describeDailyCap, describeKm, describeSteps, passMinutes, verifiedPass } from "@/lib/movement-formula";
+import { useMovementFormula } from "@/hooks/useMovementFormula";
+import { completeStepPass } from "@/lib/step-rewards";
 import { AlertTriangle, Brain, Footprints, Play, Square } from "lucide-react";
 import { useNavigate, useSearchParams } from "@/lib/router-compat";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 import { healthKitService } from "@/services/healthKit";
-import { watchPassData } from "@/services/passTracking";
+import { startPassDistance, stopPassDistance, watchPassData, watchPassDistance, type PassGpsStatus } from "@/services/passTracking";
 import { supabase } from "@/integrations/supabase/client";
 import { AppScreen } from "@/components/layout/AppScreen";
 import { ActivitySummary } from "@/components/home/ActivitySummary";
@@ -44,7 +47,18 @@ interface PassResult {
   steps: number;
   distance: number;
   seconds: number;
+  /** GPS meters, or null when the pass had no GPS. */
+  gpsMeters: number | null;
+  /** Steps the GPS distance confirmed. */
+  verifiedSteps: number;
 }
+
+/** What the child sees when the pass has no GPS. */
+const NO_GPS_TEXT: Record<Exclude<PassGpsStatus, "running">, string> = {
+  denied: "Tillåt exakt plats för GameRun så räknas passet.",
+  off: "Platstjänster är avstängda i telefonen.",
+  unavailable: "Den här versionen av appen kan inte mäta sträckan.",
+};
 
 const formatTime = (seconds: number) => {
   const h = Math.floor(seconds / 3600);
@@ -92,14 +106,27 @@ export default function Pass() {
   const [taskSubject, setTaskSubject] = useState<Subject | null>(null);
   const [taskProgress, setTaskProgress] = useState<TaskProgress | null>(null);
   const [boostedSubjects, setBoostedSubjects] = useState<Subject[]>([]);
+  const [gps, setGps] = useState<{ status: PassGpsStatus | "starting"; meters: number | null }>({ status: "starting", meters: null });
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const endingRef = useRef(false);
   const endTimeRef = useRef<Date | null>(null);
+  /** The GPS distance read when the pass ended, kept for a retried save. */
+  const endGpsRef = useRef<{ meters: number | null } | null>(null);
+  /** The running pass's id, set at once (state updates come later). */
+  const passIdRef = useRef<string | null>(null);
 
   const { profile } = useAuth();
   const navigate = useNavigate();
+  const { formula } = useMovementFormula();
 
-  const earnedMinutes = healthKitService.calculateScreenTimeEarned(passData);
+  // Live estimate with the same rules as the database: steps count as far as the GPS distance allows.
+  const gpsRunning = gps.status === "running";
+  const livePass = verifiedPass(passData.steps, gpsRunning ? (gps.meters ?? 0) : null, null);
+  const earnedMinutes = passMinutes(formula, livePass);
+  const minuteUnits = formula.stepsPerMinute * 1000;
+  const passUnits = livePass.steps * 1000 + livePass.meters * formula.minutesPerKm * formula.stepsPerMinute;
+  const towardNextMinute = passUnits % minuteUnits;
+  const stepsToNext = Math.ceil((minuteUnits - towardNextMinute) / 1000);
 
   const loadHistory = useCallback(async () => {
     if (!profile) return;
@@ -152,6 +179,20 @@ export default function Pass() {
     };
   }, [isActive, session]);
 
+  // GPS distance while the pass runs (the GPS itself keeps measuring with the screen off).
+  useEffect(() => {
+    if (!isActive || !session || saving || !gpsRunning) return;
+    return watchPassDistance(session.id, (meters, running) => {
+      if (endingRef.current) return;
+      setGps({ status: running ? "running" : "off", meters });
+    });
+  }, [isActive, session, saving, gpsRunning]);
+
+  // Leaving the screen ends a pass that was not saved: stop its GPS (and its notification).
+  useEffect(() => () => {
+    if (passIdRef.current) void stopPassDistance(passIdRef.current);
+  }, []);
+
   // Replace cumulative session samples; never add a polled total again.
   useEffect(() => {
     if (!isActive || !session || saving) return;
@@ -176,11 +217,20 @@ export default function Pass() {
         }
       }
 
-      setSession({
-        id: crypto.randomUUID(),
-        startTime: new Date(),
-      });
+      const id = crypto.randomUUID();
+      passIdRef.current = id;
+      setSession({ id, startTime: new Date() });
       endTimeRef.current = null;
+      endGpsRef.current = null;
+      setGps({ status: "starting", meters: null });
+      // GPS starts alongside (it may ask for location first); the pass runs either way.
+      void startPassDistance(id).then((status) => {
+        if (passIdRef.current !== id) {
+          if (status === "running") void stopPassDistance(id);
+          return;
+        }
+        setGps({ status, meters: status === "running" ? 0 : null });
+      });
       setPassData({ steps: 0, distance: 0, activeMinutes: 0 });
       setSyncError(false);
       setElapsedSeconds(0);
@@ -200,27 +250,34 @@ export default function Pass() {
     endTimeRef.current ??= new Date();
 
     try {
+      // The GPS stops at the first tap; a retried save sends the same distance.
+      endGpsRef.current ??= { meters: await stopPassDistance(session.id) };
+      const gpsMeters = endGpsRef.current.meters;
       // Read once more at the fixed end time so the last received steps are included.
       const finalData = await healthKitService.getPassData(session.startTime, endTimeRef.current);
       setPassData(finalData);
-      const { data: saved, error: saveError } = await supabase.rpc("complete_step_pass", {
-        p_id: session.id,
-        p_started_at: session.startTime.toISOString(),
-        p_ended_at: endTimeRef.current.toISOString(),
-        p_day: localDay(session.startTime),
-        p_steps: finalData.steps,
-        p_distance: finalData.distance,
-        p_active_minutes: finalData.activeMinutes,
-      });
-      if (saveError) throw saveError;
-
-      setResult({
-        minutes: typeof saved.earned_minutes === "number" ? saved.earned_minutes : healthKitService.calculateScreenTimeEarned(finalData),
-        balance: saved.balance,
+      const seconds = Math.floor((endTimeRef.current.getTime() - session.startTime.getTime()) / 1000);
+      const saved = await completeStepPass({
+        id: session.id,
+        startedAt: session.startTime,
+        endedAt: endTimeRef.current,
+        day: localDay(session.startTime),
         steps: finalData.steps,
         distance: finalData.distance,
-        seconds: Math.floor((endTimeRef.current.getTime() - session.startTime.getTime()) / 1000),
+        activeMinutes: finalData.activeMinutes,
+        gpsMeters,
       });
+
+      setResult({
+        minutes: saved.earnedMinutes,
+        balance: saved.balance,
+        steps: finalData.steps,
+        distance: gpsMeters ?? finalData.distance,
+        seconds,
+        gpsMeters,
+        verifiedSteps: verifiedPass(finalData.steps, gpsMeters, seconds).steps,
+      });
+      passIdRef.current = null;
       setSession(null);
       setIsActive(false);
       setElapsedSeconds(0);
@@ -269,27 +326,42 @@ export default function Pass() {
             {formatTime(elapsedSeconds)}
           </p>
 
-          <section className="mt-8 rounded-3xl border border-reward/30 bg-reward/10 p-6 text-center">
-            <p className="text-sm font-semibold text-muted-foreground">Intjänat hittills</p>
-            <p className="mt-1 font-display text-6xl font-bold tabular-nums text-reward">
-              +<span aria-label="Intjänade minuter">{earnedMinutes}</span>
-              <span className="ml-2 text-2xl">min</span>
-            </p>
-            <div
-              className="mt-5 h-2.5 overflow-hidden rounded-full bg-muted"
-              role="progressbar"
-              aria-label="Mot nästa minut"
-              aria-valuemin={0}
-              aria-valuemax={STEPS_PER_MINUTE}
-              aria-valuenow={passData.steps % STEPS_PER_MINUTE}
-            >
-              <motion.div
-                className="h-full rounded-full bg-reward"
-                animate={{ width: `${((passData.steps % STEPS_PER_MINUTE) / STEPS_PER_MINUTE) * 100}%` }}
-              />
-            </div>
-            <p className="mt-2 text-sm text-muted-foreground">Nästa minut om {stepsToNextMinute(passData.steps)} steg</p>
-          </section>
+          {gps.status === "running" || gps.status === "starting" ? (
+            <section className="mt-8 rounded-3xl border border-reward/30 bg-reward/10 p-6 text-center">
+              <p className="text-sm font-semibold text-muted-foreground">Intjänat hittills</p>
+              <p className="mt-1 font-display text-6xl font-bold tabular-nums text-reward">
+                +<span aria-label="Intjänade minuter">{earnedMinutes}</span>
+                <span className="ml-2 text-2xl">min</span>
+              </p>
+              <div
+                className="mt-5 h-2.5 overflow-hidden rounded-full bg-muted"
+                role="progressbar"
+                aria-label="Mot nästa minut"
+                aria-valuemin={0}
+                aria-valuemax={minuteUnits}
+                aria-valuenow={towardNextMinute}
+              >
+                <motion.div
+                  className="h-full rounded-full bg-reward"
+                  animate={{ width: `${(towardNextMinute / minuteUnits) * 100}%` }}
+                />
+              </div>
+              <p className="mt-2 text-sm text-muted-foreground">
+                {gps.status === "starting" ? "Startar GPS…" : `Nästa minut om ${stepsToNext} steg framåt`}
+              </p>
+              {gpsRunning && passData.steps - livePass.steps >= formula.stepsPerMinute && (
+                <p className="mt-1 text-xs text-muted-foreground">Steg utan sträcka räknas som vardagssteg.</p>
+              )}
+            </section>
+          ) : (
+            <section role="status" className="mt-8 rounded-3xl border border-border bg-card p-6 text-center">
+              <p className="text-sm font-semibold text-muted-foreground">Ingen GPS</p>
+              <p className="mt-2 text-sm text-foreground">{NO_GPS_TEXT[gps.status]}</p>
+              <p className="mt-2 text-xs text-muted-foreground">
+                Stegen räknas som vardagssteg. {describeDailyCap(formula)}.
+              </p>
+            </section>
+          )}
 
           <dl className="mt-4 grid grid-cols-2 gap-3">
             <div className="rounded-2xl border border-border bg-card p-4 text-center">
@@ -299,9 +371,9 @@ export default function Pass() {
               </dd>
             </div>
             <div className="rounded-2xl border border-border bg-card p-4 text-center">
-              <dt className="text-xs font-semibold text-muted-foreground">Distans</dt>
+              <dt className="text-xs font-semibold text-muted-foreground">{gpsRunning ? "Sträcka (GPS)" : "Distans"}</dt>
               <dd aria-label="Distans under passet" className="mt-1 font-display text-2xl font-bold tabular-nums">
-                {formatPassDistance(passData.distance)}
+                {formatPassDistance(gpsRunning ? (gps.meters ?? 0) : passData.distance)}
               </dd>
             </div>
           </dl>
@@ -328,12 +400,18 @@ export default function Pass() {
   // Pass result: the reward moment gets its own screen instead of a toast.
   if (view === "done" && result) {
     const earnedAny = result.minutes > 0;
+    const unverified = result.steps - result.verifiedSteps;
+    const note = result.gpsMeters === null
+      ? "Passet hade ingen GPS, så stegen räknas som vardagssteg när du öppnar Hem."
+      : unverified >= formula.stepsPerMinute
+        ? `${unverified.toLocaleString("sv-SE")} steg utan sträcka räknas som vardagssteg när du öppnar Hem.`
+        : earnedAny ? undefined : `Gå ${formula.stepsPerMinute} steg framåt för att tjäna en minut.`;
     return (
       <RewardScreen
         title={earnedAny ? "Bra jobbat!" : "Passet är sparat"}
         minutes={result.minutes}
         details={`${result.steps.toLocaleString("sv-SE")} steg · ${formatPassDistance(result.distance)} · ${formatTime(result.seconds)}`}
-        note={earnedAny ? undefined : `Gå ${STEPS_PER_MINUTE} steg för att tjäna en minut.`}
+        note={note}
         balance={result.balance}
         primary={{ label: "Till min skärmtid", onClick: () => navigate("/child") }}
         secondary={{ label: "Klar", onClick: () => { setResult(null); setView("home"); } }}
@@ -376,7 +454,7 @@ export default function Pass() {
               </span>
               <div>
                 <h2 className="font-display text-lg font-bold">Gå eller spring</h2>
-                <p className="text-sm text-muted-foreground">Varje {STEPS_PER_MINUTE} steg ger 1 minut skärmtid.</p>
+                <p className="text-sm text-muted-foreground">{describeSteps(formula)} · {describeKm(formula)}</p>
               </div>
             </div>
             <Button variant="reward" onClick={handleStart} disabled={starting} className="mt-5 h-14 w-full font-display text-base font-bold">
@@ -384,7 +462,7 @@ export default function Pass() {
               {starting ? "Startar…" : "Starta pass"}
             </Button>
             <p className="mt-3 text-center text-xs text-muted-foreground">
-              Alla dina steg räknas, även utan pass. Minuterna läggs till när du öppnar Hem.
+              Sträckan mäts med GPS, så passet räknas när du rör dig framåt. {describeDailyCap(formula)}; de läggs till när du öppnar Hem.
             </p>
           </section>
 

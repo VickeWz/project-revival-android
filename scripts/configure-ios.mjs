@@ -9,6 +9,7 @@ if (process.platform !== 'darwin' || !existsSync(plist)) {
 const descriptions = {
   NSMotionUsageDescription: 'GameRun använder rörelsedata för att räkna steg och uppskatta distansen under aktivitetspass.',
   NSHealthShareUsageDescription: 'GameRun läser steg och gångdistans från Hälsa för att beräkna intjänad skärmtid.',
+  NSLocationWhenInUseUsageDescription: 'GameRun mäter sträckan med GPS under ett pass, så att steg på stället inte ger skärmtid. Bara sträckan sparas, inte var du har varit.',
 };
 for (const [key, value] of Object.entries(descriptions)) {
   // Preserve descriptions already customized in Xcode.
@@ -18,7 +19,12 @@ for (const [key, value] of Object.entries(descriptions)) {
   try { execFileSync('/usr/libexec/PlistBuddy', ['-c', `Delete :${key}`, plist], { stdio: 'pipe' }); } catch {}
   execFileSync('/usr/libexec/PlistBuddy', ['-c', `Add :${key} string ${value}`, plist]);
 }
-console.log('Motion and Apple Health privacy descriptions are configured. Enable HealthKit in Xcode Signing & Capabilities.');
+// A pass keeps measuring its GPS distance with the screen off ("location" background mode).
+let modes = '';
+try { modes = execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Print :UIBackgroundModes', plist], { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }); } catch {}
+if (!modes) execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Add :UIBackgroundModes array', plist]);
+if (!/^\s*location\s*$/m.test(modes)) execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Add :UIBackgroundModes:0 string location', plist]);
+console.log('Motion, Apple Health and location privacy descriptions and the location background mode are configured. Enable HealthKit in Xcode Signing & Capabilities.');
 console.log('Skärmtid: följ docs/iphone-screen-time.md för Family Controls, App Groups och monitor-tillägget. Dessa kräver Xcode och korrekt signering.');
 // Screen Time requires iOS 16; cap sync regenerates CapApp-SPM with iOS 15.
 import { readFileSync, writeFileSync } from 'node:fs';

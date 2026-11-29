@@ -25,15 +25,22 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 28px 0; }
 <h2>Uppgifter från Health Connect</h2>
 <ul>
   <li>Steg och distans. Inget annat läses.</li>
-  <li>Stegen omvandlas till skärmtid: 200 steg ger 1 minut.</li>
+  <li>Stegen omvandlas till skärmtid. Hur många steg som ger en minut beror på barnets ålder, som en förälder anger.</li>
   <li>GameRun skriver aldrig något till Health Connect.</li>
 </ul>
 
 <h2>Det här sparas</h2>
 <ul>
   <li>Dagens totala antal steg och avslutade pass, kopplade till barnets konto.</li>
+  <li>Barnets födelseår, om en förälder anger det.</li>
   <li>Kopplade föräldrar kan se barnets sparade aktivitet och skärmtid.</li>
   <li>Uppgifterna skickas krypterat och skyddas av inloggning och åtkomstregler.</li>
+</ul>
+
+<h2>Plats under pass</h2>
+<ul>
+  <li>Under ett pass mäter GameRun sträckan med GPS, så att steg på stället inte ger skärmtid.</li>
+  <li>Platsen används bara medan ett pass pågår. Bara sträckan i meter sparas, inte var barnet har varit.</li>
 </ul>
 
 <h2>Låset på Android</h2>

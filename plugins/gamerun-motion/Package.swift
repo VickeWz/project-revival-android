@@ -10,6 +10,6 @@ let package = Package(
         name: "GameRunMotionPlugin",
         dependencies: [.product(name: "Capacitor", package: "capacitor-swift-pm")],
         path: "ios/Sources/GameRunMotionPlugin",
-        linkerSettings: [.linkedFramework("CoreMotion")]
+        linkerSettings: [.linkedFramework("CoreMotion"), .linkedFramework("CoreLocation")]
     )]
 )

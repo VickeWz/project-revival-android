@@ -1,6 +1,7 @@
 import { format, startOfDay, subDays } from "date-fns";
 import { z } from "zod";
-import { earnedScreenMinutes } from "@/lib/pass-metrics";
+import { STEPS_PER_MINUTE } from "@/lib/pass-metrics";
+import { missingInDatabase } from "@/lib/daily-screen-time";
 import { untypedRpc } from "@/lib/untyped-db";
 
 /** Same upper bound as claim_daily_steps in the database. */
@@ -40,22 +41,24 @@ export async function claimDailySteps(steps: number, day: string): Promise<StepC
 }
 
 /**
- * Foreground claims from Hem: one call at a time, at most every 15 seconds, and only when
- * the total has reached a whole minute the server has not confirmed for that day yet.
+ * Foreground claims from Hem: one call at a time, at most every 15 seconds, and only when the
+ * day's total has passed a new whole minute (at the child's steps per minute) since the last claim.
+ * The server decides what that gives (passes with GPS, the daily cap).
  */
-export function createStepRewardSync(claim = claimDailySteps, now = Date.now) {
-  const confirmed = new Map<string, number>();
+export function createStepRewardSync(claim = claimDailySteps, now = Date.now, stepsPerMinute: () => number = () => STEPS_PER_MINUTE) {
+  const claimed = new Map<string, number>();
   let pending = false;
   let lastAt = -Infinity;
   return async (steps: number, day: string): Promise<StepClaim | null> => {
-    const known = confirmed.get(day);
+    const known = claimed.get(day);
+    const spm = stepsPerMinute();
     if (pending || now() - lastAt < 15000) return null;
-    if (known !== undefined && earnedScreenMinutes(steps) <= known) return null;
+    if (known !== undefined && Math.floor(steps / spm) <= Math.floor(known / spm)) return null;
     pending = true;
     lastAt = now();
     try {
       const result = await claim(steps, day);
-      confirmed.set(day, result.dayMinutes);
+      claimed.set(day, steps);
       return result;
     } finally {
       pending = false;
@@ -82,9 +85,47 @@ export async function claimYesterdayOnce(
   yesterdayDone.add(key);
   try {
     const steps = await readSteps(start, startOfDay(today));
-    return steps >= 200 ? await claim(steps, day) : null;
+    return steps > 0 ? await claim(steps, day) : null;
   } catch (error) {
     yesterdayDone.delete(key);
     throw error;
   }
+}
+
+export interface PassToSave {
+  id: string;
+  startedAt: Date;
+  endedAt: Date;
+  /** The local day the pass started. */
+  day: string;
+  steps: number;
+  distance: number;
+  activeMinutes: number;
+  /** Meters measured with GPS during the pass, or null when the pass had no GPS. */
+  gpsMeters: number | null;
+}
+
+const passResultSchema = z.object({ earned_minutes: z.number().int().min(0), balance: z.number().int() });
+
+/**
+ * Saves a pass once through complete_step_pass (the id makes retries safe). The server checks the
+ * steps against the GPS distance (p_gps_meters). A database without that parameter (before Lovable
+ * prompt 7) gets the old call instead, so passes keep saving until the update is in.
+ */
+export async function completeStepPass(pass: PassToSave): Promise<{ earnedMinutes: number; balance: number }> {
+  const args = {
+    p_id: pass.id,
+    p_started_at: pass.startedAt.toISOString(),
+    p_ended_at: pass.endedAt.toISOString(),
+    p_day: pass.day,
+    p_steps: Math.min(Math.max(0, Math.floor(pass.steps)), MAX_DAILY_STEPS),
+    p_distance: Math.max(0, pass.distance),
+    p_active_minutes: Math.max(0, Math.floor(pass.activeMinutes)),
+  };
+  const gps = pass.gpsMeters === null || !Number.isFinite(pass.gpsMeters) ? null : Math.min(Math.max(0, Math.round(pass.gpsMeters)), 200000);
+  let { data, error } = await untypedRpc("complete_step_pass", { ...args, p_gps_meters: gps });
+  if (error && missingInDatabase(error)) ({ data, error } = await untypedRpc("complete_step_pass", args));
+  if (error) throw error;
+  const saved = passResultSchema.parse(data);
+  return { earnedMinutes: saved.earned_minutes, balance: saved.balance };
 }

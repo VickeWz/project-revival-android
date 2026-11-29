@@ -7,7 +7,7 @@ import { useActivityGoal } from "@/hooks/useActivityGoal";
 import { ActivityGoalModal } from "@/components/settings/ActivityGoalModal";
 import { format, subDays } from "date-fns";
 import { sv } from "date-fns/locale";
-import { Brain, ChevronRight, CirclePlus, Footprints, Loader2, LockKeyhole, Moon, Timer } from "lucide-react";
+import { Brain, ChevronRight, CirclePlus, Loader2, LockKeyhole, Moon, Timer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
@@ -25,6 +25,7 @@ import { Initial } from "@/components/Initial";
 import { UnlockStatus } from "@/components/parent/UnlockStatus";
 import { DeviceChangeCode } from "@/components/parent/DeviceChangeCode";
 import { DailyScreenTimeCard } from "@/components/parent/DailyScreenTimeCard";
+import { MovementFormulaCard } from "@/components/parent/MovementFormulaCard";
 import { TaskBoostCard } from "@/components/parent/TaskBoostCard";
 import { ChildDeviceRow } from "@/components/parent/ChildDeviceRow";
 import { formatPassDistance } from "@/lib/pass-metrics";
@@ -108,6 +109,8 @@ export function ChildDetail({ child, refreshKey, onBack, onGive, onRemove }: Chi
       </section>
 
       <DailyScreenTimeCard childId={child.id} childName={child.name} />
+
+      <MovementFormulaCard childId={child.id} childName={child.name} />
 
       <TaskBoostCard childId={child.id} childName={child.name} />
 
@@ -193,7 +196,6 @@ export function ChildDetail({ child, refreshKey, onBack, onGive, onRemove }: Chi
               <span className="text-primary">Ändra</span>
             </Button>
           </li>
-          <InfoRow icon={<Footprints className="h-5 w-5 text-reward" />} title="Skärmtid från steg" text="200 steg = 1 minut. Alla dagens steg räknas." />
           <li>
             <Button variant="ghost" onClick={() => setCodeOpen(true)} className="h-auto min-h-16 w-full justify-start gap-3 rounded-none px-4 py-3 text-left">
               <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-muted">
