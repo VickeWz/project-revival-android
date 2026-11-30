@@ -39,12 +39,18 @@ it("links from an answer and from the page to Integritet", () => {
   expect(mocks.navigate).toHaveBeenCalledTimes(2);
 });
 
-it("lists what the privacy page covers without empty rows", () => {
+it("shows privacy as a short summary with details under Läs mer", () => {
   render(<PrivacyPolicy />);
-  for (const heading of ["Det här använder GameRun", "Vem ser vad", "Låset på barnets telefon", "AI-sammanfattning", "Så skyddas uppgifterna", "Dina val"]) {
-    expect(screen.getByRole("region", { name: heading })).toBeInTheDocument();
+  const summary = screen.getByRole("region", { name: "I korthet" });
+  expect(summary.querySelectorAll("li")).toHaveLength(5);
+  expect(screen.getByText("GPS bara under pass")).toBeInTheDocument();
+  // The details are folded away until opened.
+  expect(screen.queryByText(/lämnar den aldrig/)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /Låset på barnets telefon/ }));
+  expect(screen.getByText(/lämnar den aldrig/)).toBeVisible();
+  for (const title of ["Uppgifter som sparas", "Vem ser vad", "AI-sammanfattning", "Så skyddas uppgifterna", "Dina val"]) {
+    expect(screen.getByRole("button", { name: new RegExp(title) })).toBeInTheDocument();
   }
-  for (const item of screen.getAllByRole("listitem")) expect(item.textContent?.trim()).not.toBe("");
   fireEvent.click(screen.getByRole("button", { name: "Inställningar" }));
   expect(mocks.navigate).toHaveBeenCalledWith("/settings");
 });
