@@ -7,7 +7,7 @@ import { formatPassDistance } from "@/lib/pass-metrics";
 import { describeDailyCap, describeKm, describeSteps, passMinutes, verifiedPass } from "@/lib/movement-formula";
 import { useMovementFormula } from "@/hooks/useMovementFormula";
 import { completeStepPass } from "@/lib/step-rewards";
-import { AlertTriangle, Brain, Footprints, Play, Square } from "lucide-react";
+import { AlertTriangle, Brain, Footprints, Play, Square, Trophy } from "lucide-react";
 import { useNavigate, useSearchParams } from "@/lib/router-compat";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
@@ -17,6 +17,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { AppScreen } from "@/components/layout/AppScreen";
 import { ActivitySummary } from "@/components/home/ActivitySummary";
 import { RewardScreen } from "@/components/RewardScreen";
+import { ChallengeList } from "@/components/challenges/ChallengeList";
+import { useMovementChallenges } from "@/hooks/useMovementChallenges";
 import { TaskPicker } from "@/components/tasks/TaskPicker";
 import { TaskSession } from "@/components/tasks/TaskSession";
 import { loadBoostedSubjects, loadTaskProgressToday, minutesPerCorrect, type TaskProgress } from "@/lib/tasks/rewards";
@@ -51,6 +53,8 @@ interface PassResult {
   gpsMeters: number | null;
   /** Steps the GPS distance confirmed. */
   verifiedSteps: number;
+  /** Challenges this pass completed, with their reward minutes (included in minutes). */
+  challenges: { id: string; title: string; minutes: number }[];
 }
 
 /** What the child sees when the pass has no GPS. */
@@ -118,6 +122,7 @@ export default function Pass() {
   const { profile } = useAuth();
   const navigate = useNavigate();
   const { formula } = useMovementFormula();
+  const { challenges, ready: challengesReady, loading: challengesLoading, refresh: refreshChallenges } = useMovementChallenges();
 
   // Live estimate with the same rules as the database: steps count as far as the GPS distance allows.
   const gpsRunning = gps.status === "running";
@@ -269,15 +274,17 @@ export default function Pass() {
       });
 
       setResult({
-        minutes: saved.earnedMinutes,
+        minutes: saved.earnedMinutes + saved.challengeMinutes,
         balance: saved.balance,
         steps: finalData.steps,
         distance: gpsMeters ?? finalData.distance,
         seconds,
         gpsMeters,
         verifiedSteps: verifiedPass(finalData.steps, gpsMeters, seconds).steps,
+        challenges: saved.challenges,
       });
       passIdRef.current = null;
+      refreshChallenges();
       setSession(null);
       setIsActive(false);
       setElapsedSeconds(0);
@@ -290,7 +297,7 @@ export default function Pass() {
       endingRef.current = false;
       setSaving(false);
     }
-  }, [session, profile, loadHistory]);
+  }, [session, profile, loadHistory, refreshChallenges]);
 
   // A round of tasks: focus mode like an active pass.
   if (taskSubject) {
@@ -378,6 +385,16 @@ export default function Pass() {
             </div>
           </dl>
 
+          <div className="mt-6">
+            <ChallengeList
+              compact
+              challenges={challenges}
+              ready={challengesReady}
+              loading={challengesLoading}
+              passMeters={gpsRunning ? livePass.meters : 0}
+            />
+          </div>
+
           {syncError && <p role="status" className="mt-4 text-center text-sm text-destructive">Kunde inte synka med {healthAppName()}. Försöker igen…</p>}
 
           <div className="mt-auto pt-8 bottom-bar-safe">
@@ -412,6 +429,19 @@ export default function Pass() {
         minutes={result.minutes}
         details={`${result.steps.toLocaleString("sv-SE")} steg · ${formatPassDistance(result.distance)} · ${formatTime(result.seconds)}`}
         note={note}
+        extra={result.challenges.length > 0 && (
+          <ul className="mt-5 w-full space-y-2" aria-label="Klara utmaningar">
+            {result.challenges.map((challenge) => (
+              <li key={challenge.id} className="flex items-center justify-between gap-3 rounded-2xl border border-reward/30 bg-reward/10 px-4 py-3 text-left">
+                <span className="flex min-w-0 items-center gap-2 font-semibold">
+                  <Trophy className="h-4 w-4 shrink-0 text-reward" aria-hidden="true" />
+                  Utmaning klar: {challenge.title}
+                </span>
+                <span className="shrink-0 font-display font-bold tabular-nums text-reward">+{challenge.minutes} min</span>
+              </li>
+            ))}
+          </ul>
+        )}
         balance={result.balance}
         primary={{ label: "Till min skärmtid", onClick: () => navigate("/child") }}
         secondary={{ label: "Klar", onClick: () => { setResult(null); setView("home"); } }}
@@ -465,6 +495,8 @@ export default function Pass() {
               Sträckan mäts med GPS, så passet räknas när du rör dig framåt. {describeDailyCap(formula)}; de läggs till när du öppnar Hem.
             </p>
           </section>
+
+          <ChallengeList challenges={challenges} ready={challengesReady} loading={challengesLoading} />
 
           <section aria-labelledby="history-heading" className="space-y-3">
             <div className="flex items-baseline justify-between gap-3">

@@ -105,14 +105,29 @@ export interface PassToSave {
   gpsMeters: number | null;
 }
 
-const passResultSchema = z.object({ earned_minutes: z.number().int().min(0), balance: z.number().int() });
+const passResultSchema = z.object({
+  earned_minutes: z.number().int().min(0),
+  balance: z.number().int(),
+  // Challenges the pass completed (Lovable prompt 7); older databases leave these out.
+  challenge_minutes: z.number().int().min(0).optional(),
+  challenges: z.array(z.object({ id: z.string(), title: z.string(), minutes: z.number().int().min(0) })).optional(),
+});
+
+export interface PassSaved {
+  /** Minutes for the pass itself. */
+  earnedMinutes: number;
+  /** Reward minutes for challenges this pass completed. */
+  challengeMinutes: number;
+  challenges: { id: string; title: string; minutes: number }[];
+  balance: number;
+}
 
 /**
  * Saves a pass once through complete_step_pass (the id makes retries safe). The server checks the
  * steps against the GPS distance (p_gps_meters). A database without that parameter (before Lovable
  * prompt 7) gets the old call instead, so passes keep saving until the update is in.
  */
-export async function completeStepPass(pass: PassToSave): Promise<{ earnedMinutes: number; balance: number }> {
+export async function completeStepPass(pass: PassToSave): Promise<PassSaved> {
   const args = {
     p_id: pass.id,
     p_started_at: pass.startedAt.toISOString(),
@@ -127,5 +142,10 @@ export async function completeStepPass(pass: PassToSave): Promise<{ earnedMinute
   if (error && missingInDatabase(error)) ({ data, error } = await untypedRpc("complete_step_pass", args));
   if (error) throw error;
   const saved = passResultSchema.parse(data);
-  return { earnedMinutes: saved.earned_minutes, balance: saved.balance };
+  return {
+    earnedMinutes: saved.earned_minutes,
+    challengeMinutes: saved.challenge_minutes ?? 0,
+    challenges: saved.challenges ?? [],
+    balance: saved.balance,
+  };
 }

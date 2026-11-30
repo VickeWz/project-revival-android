@@ -11,6 +11,8 @@ const mocks = vi.hoisted(() => ({
   gpsStatus: 'running' as string,
   gpsMeters: 0 as number | null,
   stopPassDistance: vi.fn(),
+  challenges: [] as unknown[],
+  refreshChallenges: vi.fn(),
 }));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ profile: { id: 'child-profile' } }) }));
 vi.mock('@/lib/router-compat', () => ({
@@ -29,12 +31,16 @@ vi.mock('@/services/healthKit', () => ({ healthKitService: {
 } }));
 
 import Pass from '@/screens/Pass';
+import { DEFAULT_CHALLENGES, withoutProgress } from '@/lib/movement-challenges';
 
 vi.mock('@/services/passTracking', () => ({
   watchPassData: (_session: unknown, onData: typeof mocks.onData) => { mocks.onData = onData; return () => {}; },
   startPassDistance: async () => mocks.gpsStatus,
   watchPassDistance: (_id: string, onReading: typeof mocks.onGps) => { mocks.onGps = onReading; return () => {}; },
   stopPassDistance: mocks.stopPassDistance,
+}));
+vi.mock('@/hooks/useMovementChallenges', () => ({
+  useMovementChallenges: () => ({ challenges: mocks.challenges, ready: true, loading: false, refresh: mocks.refreshChallenges }),
 }));
 // A child of unknown age: 200 steps = 1 min, 1 km = 2 min extra, at most 30 min from everyday steps.
 vi.mock('@/hooks/useMovementFormula', () => ({
@@ -47,6 +53,10 @@ beforeEach(() => {
   mocks.gpsStatus = 'running';
   mocks.gpsMeters = 150;
   mocks.stopPassDistance.mockImplementation(async () => mocks.gpsMeters);
+  // 300 m saved today and 4.5 km this week.
+  mocks.challenges = withoutProgress(DEFAULT_CHALLENGES)
+    .filter((challenge) => challenge.id === 'dag-1km' || challenge.id === 'vecka-5km')
+    .map((challenge) => ({ ...challenge, progress: challenge.id === 'dag-1km' ? 300 : 4500 }));
   const chain = { select: vi.fn(), eq: vi.fn(), order: vi.fn(), limit: vi.fn(), maybeSingle: vi.fn() };
   chain.select.mockReturnValue(chain);
   chain.eq.mockReturnValue(chain);
@@ -66,6 +76,37 @@ async function startPass() {
 it('starts a pass with one tap from the Rörelse part', async () => {
   expect(await startPass()).toBeEnabled();
   expect(mocks.rpc).not.toHaveBeenCalled();
+});
+
+it('shows the challenges with saved progress under Rörelse', () => {
+  render(<Pass />);
+  expect(screen.getByRole('heading', { name: 'Utmaningar' })).toBeInTheDocument();
+  expect(screen.getByRole('progressbar', { name: 'Dagens kilometer' })).toHaveAttribute('aria-valuetext', '0,3 av 1 km');
+  expect(screen.getByRole('progressbar', { name: '5 km på en vecka' })).toHaveAttribute('aria-valuetext', '4,5 av 5 km');
+});
+
+it('fills the challenges with the running pass and shows which it completes', async () => {
+  await startPass();
+  const { act } = await import('@testing-library/react');
+  act(() => mocks.onGps?.(800, true));
+  act(() => mocks.onData?.({ steps: 1200, distance: 900, activeMinutes: 8 }));
+  expect(screen.getByRole('progressbar', { name: 'Dagens kilometer' })).toHaveAttribute('aria-valuetext', '1 av 1 km');
+  expect(screen.getByRole('progressbar', { name: '5 km på en vecka' })).toHaveAttribute('aria-valuetext', '5 av 5 km');
+  expect(screen.getAllByText('Klar när passet sparas')).toHaveLength(2);
+});
+
+it('shows completed challenges and their minutes after the pass', async () => {
+  mocks.getPassData.mockResolvedValue({ steps: 1200, distance: 900, activeMinutes: 8 });
+  mocks.rpc.mockResolvedValue({ data: {
+    earned_minutes: 7, balance: 42, challenge_minutes: 25,
+    challenges: [{ id: 'dag-1km', title: 'Dagens kilometer', minutes: 5 }, { id: 'vecka-5km', title: '5 km på en vecka', minutes: 20 }],
+  }, error: null });
+  fireEvent.click(await startPass());
+  await screen.findByText('Bra jobbat!');
+  expect(screen.getByText('+32 min')).toBeInTheDocument();
+  expect(screen.getByText('Utmaning klar: 5 km på en vecka')).toBeInTheDocument();
+  expect(screen.getByText('+20 min')).toBeInTheDocument();
+  expect(mocks.refreshChallenges).toHaveBeenCalled();
 });
 
 it('lets the child switch to the Uppgifter part', () => {

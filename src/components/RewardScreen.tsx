@@ -9,11 +9,13 @@ interface Action {
 }
 
 /** The reward moment after a pass or a round of tasks: earned minutes, then the new balance. */
-export function RewardScreen({ title, minutes, details, note, balance, primary, secondary }: {
+export function RewardScreen({ title, minutes, details, note, extra, balance, primary, secondary }: {
   title: string;
   minutes: number;
   details: ReactNode;
   note?: ReactNode;
+  /** More about what was earned, such as completed challenges. */
+  extra?: ReactNode;
   balance: number;
   primary: Action;
   secondary: Action;
@@ -33,6 +35,7 @@ export function RewardScreen({ title, minutes, details, note, balance, primary, 
         <p className="mt-2 font-display text-6xl font-bold tabular-nums text-reward">+{minutes} min</p>
         <p className="mt-3 text-muted-foreground">{details}</p>
         {note && <p className="mt-1 text-sm text-muted-foreground">{note}</p>}
+        {extra}
 
         <div className="mt-8 w-full rounded-3xl border border-primary/25 bg-card p-5">
           <p className="text-sm font-semibold text-muted-foreground">Din skärmtid</p>
