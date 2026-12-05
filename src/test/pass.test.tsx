@@ -32,6 +32,8 @@ vi.mock('@/services/healthKit', () => ({ healthKitService: {
 
 import Pass from '@/screens/Pass';
 import { DEFAULT_CHALLENGES, withoutProgress } from '@/lib/movement-challenges';
+import { getPinned, setPinned } from '@/lib/pinned-challenges';
+import { within } from '@testing-library/react';
 
 vi.mock('@/services/passTracking', () => ({
   watchPassData: (_session: unknown, onData: typeof mocks.onData) => { mocks.onData = onData; return () => {}; },
@@ -57,6 +59,7 @@ beforeEach(() => {
   mocks.challenges = withoutProgress(DEFAULT_CHALLENGES)
     .filter((challenge) => challenge.id === 'dag-1km' || challenge.id === 'vecka-5km')
     .map((challenge) => ({ ...challenge, progress: challenge.id === 'dag-1km' ? 300 : 4500 }));
+  setPinned('child-profile', []);
   const chain = { select: vi.fn(), eq: vi.fn(), order: vi.fn(), limit: vi.fn(), maybeSingle: vi.fn() };
   chain.select.mockReturnValue(chain);
   chain.eq.mockReturnValue(chain);
@@ -85,14 +88,60 @@ it('shows the challenges with saved progress under Rörelse', () => {
   expect(screen.getByRole('progressbar', { name: '5 km på en vecka' })).toHaveAttribute('aria-valuetext', '4,5 av 5 km');
 });
 
-it('fills the challenges with the running pass and shows which it completes', async () => {
+it('pins a challenge on Tjäna and unpins it again', () => {
+  render(<Pass />);
+  fireEvent.click(screen.getByRole('button', { name: 'Fäst Dagens kilometer i passet' }));
+  expect(screen.getByRole('button', { name: 'Lossa Dagens kilometer från passet' })).toHaveAttribute('aria-pressed', 'true');
+  expect(getPinned('child-profile')).toEqual(['dag-1km']);
+  fireEvent.click(screen.getByRole('button', { name: 'Lossa Dagens kilometer från passet' }));
+  expect(getPinned('child-profile')).toEqual([]);
+});
+
+it('fills the pinned challenges with the running pass and marks them Avklarad', async () => {
+  setPinned('child-profile', ['dag-1km', 'vecka-5km']);
   await startPass();
   const { act } = await import('@testing-library/react');
   act(() => mocks.onGps?.(800, true));
   act(() => mocks.onData?.({ steps: 1200, distance: 900, activeMinutes: 8 }));
   expect(screen.getByRole('progressbar', { name: 'Dagens kilometer' })).toHaveAttribute('aria-valuetext', '1 av 1 km');
   expect(screen.getByRole('progressbar', { name: '5 km på en vecka' })).toHaveAttribute('aria-valuetext', '5 av 5 km');
-  expect(screen.getAllByText('Klar när passet sparas')).toHaveLength(2);
+  expect(screen.getAllByText('Avklarad')).toHaveLength(2);
+  expect(screen.getByText('+20 min när passet sparas')).toBeInTheDocument();
+});
+
+it('shows only pinned challenges in the pass, and lets the child pin more without stopping it', async () => {
+  setPinned('child-profile', ['dag-1km']);
+  await startPass();
+  const { act } = await import('@testing-library/react');
+  act(() => mocks.onGps?.(800, true));
+  act(() => mocks.onData?.({ steps: 1200, distance: 900, activeMinutes: 8 }));
+  const pinnedList = screen.getByRole('list', { name: 'Fästa utmaningar' });
+  expect(within(pinnedList).getByRole('progressbar', { name: 'Dagens kilometer' })).toBeInTheDocument();
+  expect(within(pinnedList).queryByRole('progressbar', { name: '5 km på en vecka' })).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Lägg till' }));
+  const picker = await screen.findByRole('list', { name: 'Alla utmaningar' });
+  fireEvent.click(within(picker).getByRole('button', { name: 'Fäst 5 km på en vecka i passet' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Klar' }));
+  // The new pin counts this pass's 800 m at once: 4.5 km saved + 0.8 km.
+  expect(within(await screen.findByRole('list', { name: 'Fästa utmaningar' })).getByRole('progressbar', { name: '5 km på en vecka' }))
+    .toHaveAttribute('aria-valuetext', '5 av 5 km');
+  // The pass is still running.
+  expect(screen.getByRole('button', { name: 'Avsluta pass' })).toBeInTheDocument();
+  expect(getPinned('child-profile')).toEqual(['dag-1km', 'vecka-5km']);
+});
+
+it('shows an empty state with a quick way to pin when nothing is pinned', async () => {
+  await startPass();
+  expect(screen.getByText('Inga fästa utmaningar')).toBeInTheDocument();
+  expect(screen.queryByRole('progressbar', { name: 'Dagens kilometer' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Fäst en utmaning' }));
+  const picker = await screen.findByRole('list', { name: 'Alla utmaningar' });
+  fireEvent.click(within(picker).getByRole('button', { name: 'Fäst Dagens kilometer i passet' }));
+  expect(screen.queryByText('Inga fästa utmaningar')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Klar' }));
+  fireEvent.click(within(await screen.findByRole('list', { name: 'Fästa utmaningar' })).getByRole('button', { name: 'Lossa Dagens kilometer från passet' }));
+  expect(screen.getByText('Inga fästa utmaningar')).toBeInTheDocument();
 });
 
 it('shows completed challenges and their minutes after the pass', async () => {

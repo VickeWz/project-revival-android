@@ -121,7 +121,7 @@ export const CHILD_HELP: HelpGroup[] = [
       },
       {
         question: "Vad är utmaningar?",
-        answer: "Mål som 5 km på en vecka eller tre dagar i rad. Du ser dem under Tjäna → Rörelse och medan passet pågår. När du klarar en får du extra minuter när passet sparas.",
+        answer: "Mål som 5 km på en vecka eller tre dagar i rad, under Tjäna → Rörelse. Fäst de du vill följa med nålen, så syns de medan passet pågår (du kan fästa fler under passet också). När du klarar en får du extra minuter när passet sparas.",
       },
     ],
   },

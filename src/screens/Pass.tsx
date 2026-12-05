@@ -17,8 +17,10 @@ import { supabase } from "@/integrations/supabase/client";
 import { AppScreen } from "@/components/layout/AppScreen";
 import { ActivitySummary } from "@/components/home/ActivitySummary";
 import { RewardScreen } from "@/components/RewardScreen";
-import { ChallengeList } from "@/components/challenges/ChallengeList";
+import { ChallengeList, PassChallenges } from "@/components/challenges/ChallengeList";
 import { useMovementChallenges } from "@/hooks/useMovementChallenges";
+import { completedByPass } from "@/lib/movement-challenges";
+import { usePinnedChallenges } from "@/lib/pinned-challenges";
 import { TaskPicker } from "@/components/tasks/TaskPicker";
 import { TaskSession } from "@/components/tasks/TaskSession";
 import { loadBoostedSubjects, loadTaskProgressToday, minutesPerCorrect, type TaskProgress } from "@/lib/tasks/rewards";
@@ -123,6 +125,8 @@ export default function Pass() {
   const navigate = useNavigate();
   const { formula } = useMovementFormula();
   const { challenges, ready: challengesReady, loading: challengesLoading, refresh: refreshChallenges } = useMovementChallenges();
+  // Pinned challenges stay pinned after the pass ends, until the child unpins them.
+  const { pinned, toggle: togglePin } = usePinnedChallenges(profile?.id);
 
   // Live estimate with the same rules as the database: steps count as far as the GPS distance allows.
   const gpsRunning = gps.status === "running";
@@ -132,6 +136,21 @@ export default function Pass() {
   const passUnits = livePass.steps * 1000 + livePass.meters * formula.minutesPerKm * formula.stepsPerMinute;
   const towardNextMinute = passUnits % minuteUnits;
   const stepsToNext = Math.ceil((minuteUnits - towardNextMinute) / 1000);
+  const passMeters = gpsRunning ? livePass.meters : 0;
+
+  // A challenge that reaches 100 % during the pass is announced once (pinned or not).
+  const announced = useRef(new Set<string>());
+  useEffect(() => {
+    announced.current = new Set();
+  }, [session?.id]);
+  useEffect(() => {
+    if (view !== "active") return;
+    for (const challenge of completedByPass(challenges, passMeters)) {
+      if (announced.current.has(challenge.id)) continue;
+      announced.current.add(challenge.id);
+      toast.success(`Utmaning avklarad: ${challenge.title}`, { description: `+${challenge.rewardMinutes} min när passet sparas.` });
+    }
+  }, [view, challenges, passMeters]);
 
   const loadHistory = useCallback(async () => {
     if (!profile) return;
@@ -386,12 +405,13 @@ export default function Pass() {
           </dl>
 
           <div className="mt-6">
-            <ChallengeList
-              compact
+            <PassChallenges
               challenges={challenges}
               ready={challengesReady}
               loading={challengesLoading}
-              passMeters={gpsRunning ? livePass.meters : 0}
+              passMeters={passMeters}
+              pinned={pinned}
+              onTogglePin={togglePin}
             />
           </div>
 
@@ -496,7 +516,7 @@ export default function Pass() {
             </p>
           </section>
 
-          <ChallengeList challenges={challenges} ready={challengesReady} loading={challengesLoading} />
+          <ChallengeList challenges={challenges} ready={challengesReady} loading={challengesLoading} pinned={pinned} onTogglePin={togglePin} />
 
           <section aria-labelledby="history-heading" className="space-y-3">
             <div className="flex items-baseline justify-between gap-3">
