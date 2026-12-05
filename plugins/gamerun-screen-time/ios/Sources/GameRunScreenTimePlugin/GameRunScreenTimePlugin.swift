@@ -17,7 +17,8 @@ public class GameRunScreenTimePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "setDowntime", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setLimits", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "selectLimitApps", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "activate", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "activate", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "endWindow", returnType: CAPPluginReturnPromise)
     ]
     private var pickerOpen = false
     private func ready(_ call: CAPPluginCall) -> Bool {
@@ -77,7 +78,8 @@ public class GameRunScreenTimePlugin: CAPPlugin, CAPBridgedPlugin {
                 "downtimeJson": d?.string(forKey: "downtimeJson") ?? "",
                 "limitsJson": d?.string(forKey: "limitsJson") ?? "",
                 "deviceId": deviceID, "expiresAt": ScreenTimeState.expiresAt * 1000,
-                "sessionId": ScreenTimeState.sessionID ?? "", "configured": true]
+                "sessionId": ScreenTimeState.sessionID ?? "",
+                "endedSessionId": d?.string(forKey: "endedSessionID") ?? "", "configured": true]
     }
     private func approved(_ call: CAPPluginCall) -> Bool {
         guard AuthorizationCenter.shared.authorizationStatus == .approved else {
@@ -284,6 +286,10 @@ public class GameRunScreenTimePlugin: CAPPlugin, CAPBridgedPlugin {
             if let next = ScreenTimeState.nextDowntimeStart(after: now), next < end.addingTimeInterval(-5) {
                 call.reject("Upplåsningen skulle gå in i skärmfri tid."); return
             }
+            // A window the child ended early never opens again, not even on a retry.
+            guard ScreenTimeState.defaults?.string(forKey: "endedSessionID") != id else {
+                call.reject("Tidsfönstret är avslutat."); return
+            }
             let activity = DeviceActivityName("gamerun.\(id)")
             let center = DeviceActivityCenter()
             if ScreenTimeState.sessionID == id && center.activities.contains(activity) {
@@ -315,6 +321,26 @@ public class GameRunScreenTimePlugin: CAPPlugin, CAPBridgedPlugin {
                 ScreenTimeState.block()
                 call.reject("iOS kunde inte schemalägga återblockeringen. Försök igen.")
             }
+        }
+    }
+
+    /// Ends the running unlock window now, when the child chooses to stop early: the shields come back
+    /// at once, as when the time runs out. Only the given session; ending one that is over changes nothing.
+    @objc func endWindow(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard let id = call.getString("sessionId"), id == ScreenTimeState.sessionID else {
+                call.resolve(self.payload()); return
+            }
+            let now = Date().timeIntervalSince1970
+            if ScreenTimeState.expiresAt > now {
+                // The end time first: stopping the monitor may call intervalDidEnd, which only blocks
+                // once expiresAt has passed.
+                ScreenTimeState.defaults?.set(now, forKey: "expiresAt")
+                ScreenTimeState.defaults?.set(id, forKey: "endedSessionID")
+                DeviceActivityCenter().stopMonitoring([DeviceActivityName("gamerun.\(id)")])
+                ScreenTimeState.block()
+            }
+            call.resolve(self.payload())
         }
     }
 }

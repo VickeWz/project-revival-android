@@ -103,6 +103,7 @@ public class GameRunScreenTimePlugin extends Plugin {
         p.put("deviceId", state.deviceId());
         p.put("expiresAt", rules.expiresAt);
         p.put("sessionId", state.sessionId());
+        p.put("endedSessionId", state.endedSessionId());
         p.put("configured", true);
         // The app the lock last sent the child away from, for GameRun's lock screen.
         p.put("blockedApp", state.blockedApp());
@@ -412,9 +413,29 @@ public class GameRunScreenTimePlugin extends Plugin {
             call.reject("Ett tidsfönster är redan aktivt.");
             return;
         }
+        if (id.equals(state.endedSessionId())) {
+            call.reject("Tidsfönstret är avslutat.");
+            return;
+        }
         // The blocker service locks again by itself at `end`, also when GameRun is closed.
         state.startWindow(id, end);
         GameRunBlockerService.refresh();
+        call.resolve(payload());
+    }
+
+    /**
+     * Ends the running unlock window now, when the child chooses to stop early: the apps are locked at
+     * once, as when the time runs out. Only the given session (an old screen cannot end a newer one);
+     * ending one that is already over changes nothing.
+     */
+    @PluginMethod
+    public void endWindow(PluginCall call) {
+        String id = call.getString("sessionId");
+        long now = System.currentTimeMillis();
+        if (ScreenTimeState.isUuid(id) && id.equals(state.sessionId()) && state.unlocked(now)) {
+            state.endWindow(now);
+            GameRunBlockerService.refresh();
+        }
         call.resolve(payload());
     }
 }

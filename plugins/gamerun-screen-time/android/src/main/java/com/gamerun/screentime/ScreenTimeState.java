@@ -82,6 +82,19 @@ final class ScreenTimeState {
         prefs.edit().putString("sessionId", sessionId).putLong("expiresAt", expiresAt).commit();
     }
 
+    /**
+     * Ends the unlock window at `now` (the child ended it early). The session is remembered as ended,
+     * so a retried activate with its old end time can never open it again.
+     */
+    void endWindow(long now) {
+        prefs.edit().putLong("expiresAt", Math.min(expiresAt(), now)).putString("endedSessionId", sessionId()).commit();
+    }
+
+    /** The last unlock the child ended early, "" when none. */
+    String endedSessionId() {
+        return prefs.getString("endedSessionId", "");
+    }
+
     // MARK: - Lock mode and app choices
 
     String lockMode() {

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { AskParentTime } from '@/components/AskParentTime';
+import { EndUnlockButton } from '@/components/EndUnlockButton';
 import { LockSettingsDrawer } from '@/components/LockSettingsDrawer';
 import { MinutePicker } from '@/components/MinutePicker';
 import { Lock, LockKeyhole, LockOpen, Moon, ShieldCheck, Unlock, Loader2 } from 'lucide-react';
@@ -8,7 +9,7 @@ import { useScreenTime, MAX_ACTIVATION } from '@/hooks/useScreenTime';
 import { formatClock, formatWhen } from '@/lib/device-rules';
 import { dailyMaxReached, formatExpiry, type DailyClaim } from '@/lib/daily-screen-time';
 import { isAndroid } from '@/lib/platform';
-import { lockModeOf } from '@/lib/screen-time';
+import { formatCountdown, lockModeOf } from '@/lib/screen-time';
 import { screenTimePlugin } from '@/services/screenTime';
 import { cn } from '@/lib/utils';
 
@@ -19,7 +20,7 @@ import { cn } from '@/lib/utils';
 export function ScreenTimeControl() {
   const {
     available, balance, status, setStatus, active, nextDowntime, untilDowntime, maxMinutes, pendingMinutes,
-    busy, error, limits, syncError, syncedAt, perform, activate, authorize, openSettings, budget,
+    busy, error, limits, syncError, syncedAt, perform, activate, endUnlock, authorize, openSettings, budget,
   } = useScreenTime();
   const [minutes, setMinutes] = useState(15);
   const android = isAndroid();
@@ -99,12 +100,14 @@ export function ScreenTimeControl() {
             </p>
           </div>
         ) : active > 0 ? (
-          <div role="status" className="rounded-2xl bg-reward/10 p-4 text-center">
+          <div className="rounded-2xl bg-reward/10 p-4 text-center">
             <p className="text-sm font-medium text-muted-foreground">Apparna är upplåsta</p>
-            <p className="font-display text-4xl font-bold tabular-nums text-foreground">
-              {Math.floor(active / 60)}:{String(active % 60).padStart(2, '0')}
+            {/* role="timer": updates every second without being read aloud each time. */}
+            <p role="timer" aria-label="Tid kvar" className="font-display text-4xl font-bold tabular-nums text-foreground">
+              {formatCountdown(active)}
             </p>
             <p className="text-xs text-muted-foreground">kvar</p>
+            <EndUnlockButton expiresAt={status.expiresAt} busy={busy} onEnd={() => void endUnlock()} />
           </div>
         ) : maxMinutes < 1 && pendingMinutes === null ? (
           <p className="rounded-2xl bg-muted/60 p-4 text-sm text-muted-foreground">

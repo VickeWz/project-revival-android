@@ -12,6 +12,30 @@ export function remainingSeconds(expiresAt: number, now = Date.now()) {
   return Math.max(0, Math.ceil((expiresAt - now) / 1000));
 }
 
+/**
+ * Milliseconds until the shown countdown (remainingSeconds, rounded up) next changes, so a timer can
+ * wake exactly then. Counted from the absolute end time, it stays right after the app was paused.
+ */
+export function msUntilNextSecond(expiresAt: number, now = Date.now()): number {
+  const left = expiresAt - now;
+  if (left <= 0) return 0;
+  return left % 1000 || 1000;
+}
+
+/** "4:05" or, from an hour, "1:04:05". */
+export function formatCountdown(seconds: number): string {
+  const total = Math.max(0, Math.floor(seconds));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = String(total % 60).padStart(2, "0");
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
+}
+
+/** Whole minutes left of an unlock, which go back to the balance when it is ended early. */
+export function unusedMinutes(expiresAt: number, now = Date.now()): number {
+  return Math.max(0, Math.floor((expiresAt - now) / 60_000));
+}
+
 /** "all": the whole phone is locked except always-allowed apps. "selected": only chosen apps are locked. */
 export type LockMode = 'all' | 'selected';
 

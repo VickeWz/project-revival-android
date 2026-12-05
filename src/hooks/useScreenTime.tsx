@@ -8,7 +8,10 @@ import { claimDailyScreenTimeOnce, type DailyClaim } from "@/lib/daily-screen-ti
 import { minutesUntil } from "@/lib/device-rules";
 import { phoneLocked } from "@/lib/lock-screen";
 import { remainingSeconds } from "@/lib/screen-time";
-import { activateTime, currentSession, screenTimeAvailable, screenTimePlugin, type ScreenTimeStatus } from "@/services/screenTime";
+import { useSecondTicker } from "@/hooks/useSecondTicker";
+import {
+  activateTime, currentSession, endScreenTimeSession, endWindow, screenTimeAvailable, screenTimePlugin, type ScreenTimeStatus,
+} from "@/services/screenTime";
 
 export const MAX_ACTIVATION = 180;
 
@@ -38,6 +41,8 @@ export interface ScreenTimeState {
   perform: (action: () => Promise<void>) => Promise<boolean>;
   /** Redeems minutes and unlocks the phone (retries a reserved unlock with its own minutes). */
   activate: (minutes: number) => Promise<boolean>;
+  /** Ends the running unlock now: the phone locks at once and the unused minutes go back. */
+  endUnlock: () => Promise<boolean>;
   /** Plugin calls that leave GameRun for the phone's Settings; the lock screen skips that return. */
   authorize: () => Promise<boolean>;
   openSettings: () => Promise<boolean>;
@@ -88,6 +93,9 @@ export function ScreenTimeProvider({ children }: { children: ReactNode }) {
   const untilLockEnds = lockEndsAt > 0 ? Math.max(1, minutesUntil(lockEndsAt, now)) : Infinity;
   const maxMinutes = Math.min(MAX_ACTIVATION, balance ?? 0, untilDowntime, untilLockEnds);
   const { limits, syncError, syncedAt } = useDeviceRules(profileId, status, setStatus);
+  // The countdown moves every second, computed from the absolute end time (the 3-second poll below
+  // only reads the lock's status).
+  useSecondTicker(status?.expiresAt ?? 0, setNow);
 
   useEffect(() => {
     if (!profileId) return;
@@ -121,7 +129,12 @@ export function ScreenTimeProvider({ children }: { children: ReactNode }) {
         if (!cancelled) setBalance(data?.minutes_remaining ?? 0);
         if (native) {
           const session = await currentSession(profileId);
-          if (session && session.device_id === native.deviceId && session.id !== native.sessionId && !cancelled) {
+          // An unlock the child ended early that the database has not heard about yet (offline): tell it
+          // again, so the minutes come back and a new unlock is possible. Never offered as a retry.
+          if (session && session.id === native.endedSessionId) {
+            const ended = await endScreenTimeSession(session.id).catch(() => null);
+            if (ended && !cancelled) setBalance(ended.balance);
+          } else if (session && session.device_id === native.deviceId && session.id !== native.sessionId && !cancelled) {
             pending.current = { id: session.id, minutes: session.minutes };
             setPendingMinutes(session.minutes);
             setError("Tiden är reserverad men telefonen är inte upplåst än. Försök igen för att slutföra.");
@@ -179,6 +192,17 @@ export function ScreenTimeProvider({ children }: { children: ReactNode }) {
     if (before === false && on && document.visibilityState === "visible" && phoneLocked(status)) setLockScreenOpen(true);
   }, [status]);
 
+  // When an unlock ends while GameRun is in front (its time ran out, or the child ended it early),
+  // the lock screen shows at once, the same way in both cases.
+  const wasUnlocked = useRef(false);
+  useEffect(() => {
+    const unlocked = active > 0;
+    if (wasUnlocked.current && !unlocked && document.visibilityState === "visible" && phoneLocked(status, now)) {
+      setLockScreenOpen(true);
+    }
+    wasUnlocked.current = unlocked;
+  }, [active, status, now]);
+
   // Close it when the phone is no longer locked, e.g. downtime ended and a paused unlock window runs again.
   useEffect(() => {
     if (lockScreenOpen && status && !phoneLocked(status)) setLockScreenOpen(false);
@@ -205,6 +229,28 @@ export function ScreenTimeProvider({ children }: { children: ReactNode }) {
     setNow(Date.now());
   });
 
+  const endUnlock = () => perform(async () => {
+    const id = status?.sessionId;
+    if (!id || !status || status.expiresAt <= Date.now()) return;
+    // The phone first, so the apps lock at once; then the database gives back the unused minutes.
+    setStatus(await endWindow(id));
+    setNow(Date.now());
+    try {
+      const ended = await endScreenTimeSession(id);
+      if (ended) {
+        setBalance(ended.balance);
+        toast.success("Skärmtiden är avslutad", {
+          description: ended.refundedMinutes > 0 ? `${ended.refundedMinutes} min tillbaka till ditt saldo.` : undefined,
+        });
+      } else {
+        toast("Skärmtiden är avslutad", { description: "Minuterna som var kvar kunde inte läggas tillbaka." });
+      }
+    } catch {
+      // Locked already; the next refresh tells the database again (endedSessionId).
+      toast("Skärmtiden är avslutad", { description: "Minuterna som var kvar kommer tillbaka när du har internet." });
+    }
+  });
+
   const leaveFor = (call: () => Promise<ScreenTimeStatus>) => perform(async () => {
     leavingUntil.current = Date.now() + 10 * 60_000;
     setStatus(await call());
@@ -228,6 +274,7 @@ export function ScreenTimeProvider({ children }: { children: ReactNode }) {
     syncedAt,
     perform,
     activate,
+    endUnlock,
     authorize: () => leaveFor(() => screenTimePlugin.authorize()),
     openSettings: () => leaveFor(() => screenTimePlugin.openSettings()),
     lockScreenOpen: lockScreenOpen && isChild,

@@ -1,5 +1,7 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { supabase } from '@/integrations/supabase/client';
+import { missingInDatabase } from '@/lib/daily-screen-time';
+import { untypedRpc } from '@/lib/untyped-db';
 import { activateEarnedTime, screenTimeSession, type LockMode, type LockStatus, type ScreenTimeSession } from '@/lib/screen-time';
 
 /** usedMinutes: whole minutes used today (Android only). */
@@ -7,6 +9,8 @@ export interface NativeLimitStatus { id: string; minutes: number; selectionCount
 
 export interface ScreenTimeStatus extends LockStatus {
   deviceId: string; expiresAt: number; sessionId: string; configured: boolean;
+  /** The last unlock the child ended early ("" when none); it can never be opened again. */
+  endedSessionId?: string;
   /** Same as selectionCount; present on builds with lock modes. */
   blockedCount?: number;
   /** Downtime fields: timestamps in ms, 0 when there is none. */
@@ -54,6 +58,8 @@ interface ScreenTimePlugin {
   setLimits(options: { json: string }): Promise<ScreenTimeStatus>;
   selectLimitApps(options: { limitId: string; name: string }): Promise<ScreenTimeStatus>;
   activate(options: { sessionId: string; expiresAt: number }): Promise<ScreenTimeStatus>;
+  /** Ends the running unlock now (the child stops early): the apps lock at once. */
+  endWindow(options: { sessionId: string }): Promise<ScreenTimeStatus>;
   /** Android only: opens the phone's Settings, which the lock otherwise keeps closed. */
   openSettings(): Promise<ScreenTimeStatus>;
   /** Android only: the home-screen apps (package name and name), for picking apps in the parent app. */
@@ -69,6 +75,7 @@ export async function redeemTime(id: string, device: string, minutes: number) {
     if (/Downtime active/i.test(error.message)) throw new Error('Skärmfri tid pågår. Du kan låsa upp efter den.');
     if (/Device not bound/i.test(error.message)) throw new Error('Ditt konto är kopplat till en annan telefon. Be en förälder flytta det.');
     if (/Ends in downtime/i.test(error.message)) throw new Error('Upplåsningen skulle gå in i skärmfri tid. Välj färre minuter.');
+    if (/Session already active/i.test(error.message)) throw new Error('Den förra upplåsningen räknas fortfarande. Försök igen om en stund.');
     throw new Error('Kunde inte aktivera tiden. Kontrollera saldot och anslutningen.');
   }
   return data;
@@ -84,4 +91,37 @@ export async function currentSession(profileId: string): Promise<ScreenTimeSessi
     .order('expires_at', { ascending: false }).limit(1).maybeSingle();
   if (error) throw error;
   return data ? screenTimeSession.parse(data) : null;
+}
+
+/**
+ * Ends the running unlock on the phone, so the apps lock at once (the phone first, before the
+ * database, so the lock never waits for the network). An app build without it says so plainly.
+ */
+export async function endWindow(sessionId: string): Promise<ScreenTimeStatus> {
+  try {
+    return await screenTimePlugin.endWindow({ sessionId });
+  } catch (e) {
+    const { code, message } = (e ?? {}) as { code?: string; message?: string };
+    if (code === 'UNIMPLEMENTED' || /not implemented|implementation/i.test(message ?? '')) {
+      throw new Error('Uppdatera GameRun-appen för att kunna avsluta skärmtiden i förtid.');
+    }
+    throw new Error('Kunde inte avsluta skärmtiden. Försök igen.');
+  }
+}
+
+/**
+ * Ends the unlock in the database and gives back its unused whole minutes, to the same minutes they
+ * came from (so they expire as before). Safe to repeat. Null while the database lacks it (Lovable prompt 8).
+ */
+export async function endScreenTimeSession(id: string): Promise<{ refundedMinutes: number; balance: number } | null> {
+  const { data, error } = await untypedRpc('end_screen_time_session', { p_id: id });
+  if (error) {
+    if (missingInDatabase(error)) return null;
+    throw error;
+  }
+  const row = (data ?? {}) as { refunded_minutes?: unknown; balance?: unknown };
+  return {
+    refundedMinutes: typeof row.refunded_minutes === 'number' ? row.refunded_minutes : 0,
+    balance: typeof row.balance === 'number' ? row.balance : 0,
+  };
 }
