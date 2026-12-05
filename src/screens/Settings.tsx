@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { GameRunLogo } from "@/components/GameRunLogo";
 import { ChevronRight, Clock, Heart, HelpCircle, LogOut, Shield, Target, User } from "lucide-react";
 import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
@@ -105,7 +106,10 @@ export default function Settings() {
         <LogOut className="h-5 w-5" aria-hidden="true" />
         Logga ut
       </button>
-      <p className="text-center text-sm text-muted-foreground">GameRun v1.0.0</p>
+      <div className="flex flex-col items-center gap-2 text-sm text-muted-foreground">
+        <GameRunLogo label={null} className="h-11 w-11" />
+        <p>GameRun v1.0.0</p>
+      </div>
 
       {isChild && (
         <ActivityGoalModal

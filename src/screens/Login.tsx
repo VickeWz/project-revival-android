@@ -3,7 +3,8 @@ import { motion } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Users, User, ArrowLeft, Zap } from "lucide-react";
+import { Users, User, ArrowLeft } from "lucide-react";
+import { GameRunLogo } from "@/components/GameRunLogo";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
 import { signInErrorMessage } from "@/lib/auth-errors";
@@ -120,11 +121,7 @@ export default function Login() {
           animate={{ opacity: 1, y: 0 }}
           className="text-center mb-8"
         >
-          <div className="inline-flex items-center gap-2 mb-4">
-            <div className="w-12 h-12 rounded-2xl gradient-activity flex items-center justify-center shadow-glow-primary">
-              <Zap className="w-6 h-6 text-primary-foreground" />
-            </div>
-          </div>
+          <GameRunLogo label={null} className="mx-auto mb-4 h-20 w-20 drop-shadow-md" />
           <h1 className="font-display text-3xl font-bold text-foreground">
             Game<span className="text-primary">Run</span>
           </h1>

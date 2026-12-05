@@ -44,7 +44,7 @@ npm run android
 
 Tryck sedan ▶ igen i Android Studio.
 
-`npm run android` bygger appen, kopierar den till Android-projektet och ställer in det som behövs: lägsta Android-version 8 för Health Connect, och bara steg och distans som hälsobehörigheter.
+`npm run android` bygger appen, kopierar den till Android-projektet och ställer in det som behövs: lägsta Android-version 8 för Health Connect, och bara steg och distans som hälsobehörigheter. Appikonen och startskärmen med GameRuns logga skapas en gång med `npx @capacitor/assets generate` (se `docs/app-icon.md`).
 
 Lägg upp Android-projektet på GitHub när det fungerar, så att alla bygger samma sak:
 

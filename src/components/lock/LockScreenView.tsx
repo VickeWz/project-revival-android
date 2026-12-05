@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { GameRunLogo } from "@/components/GameRunLogo";
 import { AnimatePresence, motion } from "framer-motion";
 import { Ban, Check, Clock, HandHeart, Home, Hourglass, Lock, Moon, Settings, type LucideIcon } from "lucide-react";
 import { TimeRequestChoices } from "@/components/TimeRequestChoices";
@@ -39,7 +40,10 @@ export function LockScreenView({ message, balance, request, onGoToGameRun }: Loc
     <div className="dark relative flex h-full w-full select-none flex-col overflow-hidden bg-background text-white">
       <Wallpaper />
 
-      <p className={cn("relative text-center text-xs font-bold uppercase tracking-[0.2em] text-white/45", safeTop)}>GameRun</p>
+      <p className={cn("relative flex items-center justify-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-white/45", safeTop)}>
+        <GameRunLogo variant="mark" label={null} className="h-4 w-4" />
+        GameRun
+      </p>
 
       <main className="relative flex flex-1 flex-col items-center justify-center px-8 text-center">
         <motion.div

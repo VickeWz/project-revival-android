@@ -1,5 +1,6 @@
 // @ts-nocheck -- imported code written for a looser TypeScript config
 import { useState } from "react";
+import { GameRunLogo } from "@/components/GameRunLogo";
 import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { 
@@ -122,6 +123,8 @@ export default function Onboarding() {
       />
 
       <div className="relative z-10 w-full max-w-md">
+        <GameRunLogo className="mx-auto mb-6 h-14 w-14" />
+
         {/* Progress dots */}
         <div className="flex justify-center gap-2 mb-8">
           {steps.map((_, index) => (

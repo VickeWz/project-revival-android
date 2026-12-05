@@ -3,11 +3,13 @@ import { Navigate } from "@tanstack/react-router";
 import { useAuth } from "@/hooks/useAuth";
 import Login from "@/screens/Login";
 import Onboarding from "@/screens/Onboarding";
+import { GameRunLogo } from "@/components/GameRunLogo";
 
 function Spinner() {
   return (
-    <div className="min-h-screen bg-background flex items-center justify-center">
-      <div className="animate-spin w-8 h-8 border-4 border-primary border-t-transparent rounded-full" />
+    <div role="status" aria-label="Laddar" className="min-h-screen bg-background flex flex-col items-center justify-center gap-6">
+      <GameRunLogo label={null} className="h-16 w-16" />
+      <div className="animate-spin w-6 h-6 border-[3px] border-primary border-t-transparent rounded-full motion-reduce:animate-none" />
     </div>
   );
 }
