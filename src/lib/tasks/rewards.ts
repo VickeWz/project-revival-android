@@ -63,7 +63,10 @@ export async function completeTaskRound(round: {
     p_total: round.total,
     p_started_at: round.startedAt.toISOString(),
   });
-  if (error) throw error;
+  if (error) {
+    if (/Level locked/i.test(error.message)) throw new TaskLevelLockedError();
+    throw error;
+  }
   const saved = resultSchema.parse(data);
   return {
     earnedMinutes: saved.earned_minutes,
@@ -94,10 +97,34 @@ export async function loadTaskProgressToday(profileId: string): Promise<TaskProg
   );
 }
 
+/** The parent locked another level while the round was played; the round is not saved. */
+export class TaskLevelLockedError extends Error {
+  constructor() {
+    super("Din förälder har ändrat nivån på uppgifterna.");
+    this.name = "TaskLevelLockedError";
+  }
+}
+
+export interface TaskSettings {
+  /** Subjects a parent boosted ([] when none, or before the database has boosts). */
+  boosted: Subject[];
+  /** The level a parent locked the tasks to; null lets the child choose (also before the database has it). */
+  lockedLevel: Level | null;
+}
+
+/** What a parent chose for this child's tasks; nothing chosen when it cannot be read. */
+export async function loadTaskSettings(profileId: string): Promise<TaskSettings> {
+  const { data, error } = await untypedFrom("daily_screen_time_settings").select("*").eq("child_id", profileId).maybeSingle();
+  if (error) return { boosted: [], lockedLevel: null };
+  const row = (data ?? {}) as { boosted_subjects?: unknown; task_level?: unknown };
+  const boosted = Array.isArray(row.boosted_subjects)
+    ? row.boosted_subjects.filter((subject): subject is Subject => subject === "matte" || subject === "svenska" || subject === "engelska")
+    : [];
+  const level = row.task_level;
+  return { boosted, lockedLevel: level === 1 || level === 2 || level === 3 ? level : null };
+}
+
 /** Subjects a parent boosted for this child ([] when none, or before the database has boosts). */
 export async function loadBoostedSubjects(profileId: string): Promise<Subject[]> {
-  const { data, error } = await untypedFrom("daily_screen_time_settings").select("*").eq("child_id", profileId).maybeSingle();
-  if (error) return [];
-  const boosted = (data as { boosted_subjects?: unknown } | null)?.boosted_subjects;
-  return Array.isArray(boosted) ? boosted.filter((subject): subject is Subject => subject === "matte" || subject === "svenska" || subject === "engelska") : [];
+  return (await loadTaskSettings(profileId)).boosted;
 }

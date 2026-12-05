@@ -23,7 +23,7 @@ import { completedByPass } from "@/lib/movement-challenges";
 import { usePinnedChallenges } from "@/lib/pinned-challenges";
 import { TaskPicker } from "@/components/tasks/TaskPicker";
 import { TaskSession } from "@/components/tasks/TaskSession";
-import { loadBoostedSubjects, loadTaskProgressToday, minutesPerCorrect, type TaskProgress } from "@/lib/tasks/rewards";
+import { loadTaskProgressToday, loadTaskSettings, minutesPerCorrect, type TaskProgress } from "@/lib/tasks/rewards";
 import type { Level, Subject } from "@/lib/tasks/questions";
 import { format } from "date-fns";
 import { healthAppName } from "@/lib/platform";
@@ -112,6 +112,9 @@ export default function Pass() {
   const [taskSubject, setTaskSubject] = useState<Subject | null>(null);
   const [taskProgress, setTaskProgress] = useState<TaskProgress | null>(null);
   const [boostedSubjects, setBoostedSubjects] = useState<Subject[]>([]);
+  // A level a parent locked the tasks to; the child's own choice applies when there is none.
+  const [lockedLevel, setLockedLevel] = useState<Level | null>(null);
+  const [taskSettingsVersion, setTaskSettingsVersion] = useState(0);
   const [gps, setGps] = useState<{ status: PassGpsStatus | "starting"; meters: number | null }>({ status: "starting", meters: null });
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const endingRef = useRef(false);
@@ -171,9 +174,14 @@ export default function Pass() {
     if (!profile?.id) return;
     let cancelled = false;
     void loadTaskProgressToday(profile.id).then((progress) => { if (!cancelled) setTaskProgress(progress); });
-    void loadBoostedSubjects(profile.id).then((subjects) => { if (!cancelled) setBoostedSubjects(subjects); });
+    void loadTaskSettings(profile.id).then((settings) => {
+      if (cancelled) return;
+      setBoostedSubjects(settings.boosted);
+      setLockedLevel(settings.lockedLevel);
+    });
     return () => { cancelled = true; };
-  }, [profile?.id]);
+  }, [profile?.id, taskSettingsVersion]);
+  const playLevel: Level = lockedLevel ?? taskLevel;
 
   const changeTaskLevel = (level: Level) => {
     setTaskLevel(level);
@@ -322,10 +330,10 @@ export default function Pass() {
   if (taskSubject) {
     return (
       <TaskSession
-        key={`${taskSubject}-${taskLevel}`}
+        key={`${taskSubject}-${playLevel}`}
         subject={taskSubject}
-        level={taskLevel}
-        onExit={() => setTaskSubject(null)}
+        level={playLevel}
+        onExit={() => { setTaskSubject(null); setTaskSettingsVersion((version) => version + 1); }}
         rate={minutesPerCorrect(boostedSubjects.includes(taskSubject))}
         onSaved={(saved) => setTaskProgress({ minutes: saved.todayMinutes, answers: saved.todayAnswers })}
         onHome={() => navigate("/child")}
@@ -550,7 +558,7 @@ export default function Pass() {
         </TabsContent>
 
         <TabsContent value="uppgifter" className="mt-6">
-          <TaskPicker level={taskLevel} onLevelChange={changeTaskLevel} progress={taskProgress} boosted={boostedSubjects} onStart={setTaskSubject} />
+          <TaskPicker level={playLevel} lockedLevel={lockedLevel} onLevelChange={changeTaskLevel} progress={taskProgress} boosted={boostedSubjects} onStart={setTaskSubject} />
         </TabsContent>
       </Tabs>
     </AppScreen>

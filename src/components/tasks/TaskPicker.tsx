@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import { BookOpen, Calculator, ChevronRight, Languages } from "lucide-react";
+import { BookOpen, Calculator, ChevronRight, Languages, Lock } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { LEVELS, SUBJECTS, type Level, type Subject } from "@/lib/tasks/questions";
 import { BOOSTED_MINUTES_PER_CORRECT, MINUTES_PER_CORRECT, TASK_ROUND_SIZE, type TaskProgress } from "@/lib/tasks/rewards";
@@ -15,14 +15,17 @@ const ICONS: Record<Subject, ComponentType<{ className?: string }>> = {
  * answer gives minutes; a subject a parent boosted gives twice as many and has a green outline with
  * "2x" in its top right corner.
  */
-export function TaskPicker({ level, onLevelChange, progress, boosted = [], onStart }: {
+export function TaskPicker({ level, onLevelChange, progress, boosted = [], lockedLevel = null, onStart }: {
   level: Level;
   onLevelChange: (level: Level) => void;
   progress: TaskProgress | null;
   boosted?: Subject[];
+  /** A level a parent locked the tasks to: the others cannot be chosen. */
+  lockedLevel?: Level | null;
   onStart: (subject: Subject) => void;
 }) {
   const answers = progress?.answers ?? 0;
+  const shownLevel = lockedLevel ?? level;
 
   return (
     <div className="space-y-6">
@@ -46,11 +49,12 @@ export function TaskPicker({ level, onLevelChange, progress, boosted = [], onSta
               key={value}
               type="button"
               role="radio"
-              aria-checked={level === value}
-              onClick={() => onLevelChange(value)}
+              aria-checked={shownLevel === value}
+              disabled={lockedLevel !== null && value !== lockedLevel}
+              onClick={() => { if (lockedLevel === null) onLevelChange(value); }}
               className={cn(
-                "flex min-h-14 flex-col items-center justify-center rounded-xl px-1 py-1.5 text-sm font-semibold transition-colors",
-                level === value ? "bg-card text-foreground shadow-sm" : "text-muted-foreground",
+                "flex min-h-14 flex-col items-center justify-center rounded-xl px-1 py-1.5 text-sm font-semibold transition-colors disabled:opacity-40",
+                shownLevel === value ? "bg-card text-foreground shadow-sm" : "text-muted-foreground",
               )}
             >
               {LEVELS[value].title}
@@ -58,6 +62,12 @@ export function TaskPicker({ level, onLevelChange, progress, boosted = [], onSta
             </button>
           ))}
         </div>
+        {lockedLevel !== null && (
+          <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+            <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            Din förälder har valt nivån {LEVELS[lockedLevel].title.toLowerCase()}.
+          </p>
+        )}
       </fieldset>
 
       <section aria-labelledby="subjects-heading" className="space-y-3">

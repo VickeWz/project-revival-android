@@ -158,6 +158,38 @@ it('shows completed challenges and their minutes after the pass', async () => {
   expect(mocks.refreshChallenges).toHaveBeenCalled();
 });
 
+it('keeps the tasks on the level a parent locked, and saves rounds on it', async () => {
+  mocks.search = 'del=uppgifter';
+  mocks.query().maybeSingle.mockResolvedValue({ data: { task_level: 2, boosted_subjects: [] } });
+  mocks.rpc.mockResolvedValue({ data: { earned_minutes: 3, today_minutes: 3, balance: 13 }, error: null });
+  render(<Pass />);
+  expect(await screen.findByText('Din förälder har valt nivån mellan.')).toBeInTheDocument();
+  expect(screen.getByRole('radio', { name: /Mellan/ })).toHaveAttribute('aria-checked', 'true');
+  expect(screen.getByRole('radio', { name: /Lätt/ })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: /Matte/ }));
+  for (let question = 1; question <= 5; question++) {
+    fireEvent.click(screen.getAllByRole('button', { pressed: false })[0]!);
+    fireEvent.click(screen.getByRole('button', { name: question === 5 ? 'Se resultat' : 'Nästa fråga' }));
+  }
+  await screen.findByText('13 min');
+  expect(mocks.rpc).toHaveBeenCalledWith('complete_task_round', expect.objectContaining({ p_level: 2 }));
+});
+
+it('explains a round the database refuses because the parent changed the level', async () => {
+  mocks.search = 'del=uppgifter';
+  mocks.rpc.mockResolvedValue({ data: null, error: { message: 'Level locked' } });
+  render(<Pass />);
+  fireEvent.click(screen.getByRole('button', { name: /Matte/ }));
+  for (let question = 1; question <= 5; question++) {
+    fireEvent.click(screen.getAllByRole('button', { pressed: false })[0]!);
+    fireEvent.click(screen.getByRole('button', { name: question === 5 ? 'Se resultat' : 'Nästa fråga' }));
+  }
+  expect(await screen.findByText('Din förälder har ändrat nivån')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Försök igen' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Tillbaka' }));
+  expect(await screen.findByRole('heading', { name: 'Välj ämne' })).toBeInTheDocument();
+});
+
 it('lets the child switch to the Uppgifter part', () => {
   render(<Pass />);
   expect(screen.getByRole('tab', { name: /Rörelse/ })).toHaveAttribute('aria-selected', 'true');

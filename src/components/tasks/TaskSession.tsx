@@ -14,7 +14,7 @@ import {
 import { RewardScreen } from "@/components/RewardScreen";
 import { cn } from "@/lib/utils";
 import { LEVELS, SUBJECTS, type Level, type Subject, type TaskQuestion } from "@/lib/tasks/questions";
-import { completeTaskRound, createTaskRound, MINUTES_PER_CORRECT, type TaskRoundResult } from "@/lib/tasks/rewards";
+import { completeTaskRound, createTaskRound, MINUTES_PER_CORRECT, TaskLevelLockedError, type TaskRoundResult } from "@/lib/tasks/rewards";
 
 interface Round {
   id: string;
@@ -42,7 +42,7 @@ export function TaskSession({ subject, level, rate = MINUTES_PER_CORRECT, onExit
   const [index, setIndex] = useState(0);
   const [selected, setSelected] = useState<number | null>(null);
   const [correct, setCorrect] = useState(0);
-  const [phase, setPhase] = useState<"question" | "saving" | "error" | "done">("question");
+  const [phase, setPhase] = useState<"question" | "saving" | "error" | "locked" | "done">("question");
   const [result, setResult] = useState<TaskRoundResult | null>(null);
   const [confirmExit, setConfirmExit] = useState(false);
 
@@ -59,6 +59,11 @@ export function TaskSession({ subject, level, rate = MINUTES_PER_CORRECT, onExit
       onSaved(saved);
       setPhase("done");
     } catch (error) {
+      // A parent locked another level while the round was played: retrying would never save it.
+      if (error instanceof TaskLevelLockedError) {
+        setPhase("locked");
+        return;
+      }
       console.error("Kunde inte spara uppgifterna:", error);
       setPhase("error");
     }
@@ -100,6 +105,16 @@ export function TaskSession({ subject, level, rate = MINUTES_PER_CORRECT, onExit
         primary={limitHit ? { label: "Till min skärmtid", onClick: onHome } : { label: "En runda till", onClick: again }}
         secondary={{ label: "Klar", onClick: onExit }}
       />
+    );
+  }
+
+  if (phase === "locked") {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-background px-5 text-center">
+        <p role="alert" className="font-display text-xl font-bold">Din förälder har ändrat nivån</p>
+        <p className="text-sm text-muted-foreground">Den här rundan sparas inte. Börja en ny runda på den nya nivån.</p>
+        <Button className="h-14 w-full max-w-sm text-base" onClick={onExit}>Tillbaka</Button>
+      </div>
     );
   }
 

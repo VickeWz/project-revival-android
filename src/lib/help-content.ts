@@ -57,8 +57,12 @@ export const PARENT_HELP: HelpGroup[] = [
         answer: "Varje minut gäller i 48 timmar, och grundtid som inte används försvinner vid midnatt. Barnet kan alltså inte spara ihop mycket tid och använda allt på en gång.",
       },
       {
-        question: "Vad gör Boosta uppgifter?",
-        answer: "Ett boostat ämne ger 2 minuter per rätt svar i stället för 1. Välj ämnen under Boosta uppgifter på barnets sida, så ser barnet dem med grön ram och 2x.",
+        question: "Kan jag bestämma nivån på uppgifterna?",
+        answer: "Ja. Under Uppgifter på barnets sida väljer du Lätt, Mellan eller Svår, så kan barnet bara göra uppgifter på den nivån. Välj Barnet väljer för att låta barnet bestämma själv igen.",
+      },
+      {
+        question: "Vad gör Boosta ämnen?",
+        answer: "Ett boostat ämne ger 2 minuter per rätt svar i stället för 1. Välj ämnen under Uppgifter på barnets sida, så ser barnet dem med grön ram och 2x.",
       },
       {
         question: "Hur ger jag extra tid eller svarar på en förfrågan?",

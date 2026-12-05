@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { untypedFrom, untypedRpc } from "@/lib/untyped-db";
-import type { Subject } from "@/lib/tasks/questions";
+import type { Level, Subject } from "@/lib/tasks/questions";
 
 /**
  * The parent's screen-time rules for a child, kept by the database:
@@ -141,6 +141,17 @@ export interface ScreenTimeSettings {
   base: DailyLevel;
   max: MaxLevel;
   boosted: Subject[];
+  /** The task level a parent locked for the child; null lets the child choose. */
+  taskLevel: Level | null;
+}
+
+/** A task level from the database (1–3), or null. */
+export const asTaskLevel = (value: unknown): Level | null => (value === 1 || value === 2 || value === 3 ? value : null);
+
+/** Locks the child's tasks to one level, or (null) lets the child choose again. */
+export async function setTaskLevel(childId: string, level: Level | null): Promise<void> {
+  const { error } = await untypedRpc("set_task_level", { p_child_id: childId, p_level: level });
+  if (error) throw error;
 }
 
 /** The parent's choices for a child; defaults (0 h, no limit, no boosts) when none have been made. */
@@ -148,7 +159,7 @@ export async function loadScreenTimeSettings(childId: string): Promise<ScreenTim
   // "*" also reads max_daily_minutes and boosted_subjects once the database has them.
   const { data, error } = await untypedFrom("daily_screen_time_settings").select("*").eq("child_id", childId).maybeSingle();
   if (error) throw error;
-  const row = (data ?? {}) as { minutes?: unknown; max_daily_minutes?: unknown; boosted_subjects?: unknown };
+  const row = (data ?? {}) as { minutes?: unknown; max_daily_minutes?: unknown; boosted_subjects?: unknown; task_level?: unknown };
   const boosted = Array.isArray(row.boosted_subjects)
     ? row.boosted_subjects.filter((s): s is Subject => s === "matte" || s === "svenska" || s === "engelska")
     : [];
@@ -156,6 +167,7 @@ export async function loadScreenTimeSettings(childId: string): Promise<ScreenTim
     base: isDailyLevel(row.minutes) ? row.minutes : 0,
     max: isMaxLevel(row.max_daily_minutes ?? null) ? (row.max_daily_minutes ?? null) as MaxLevel : null,
     boosted,
+    taskLevel: asTaskLevel(row.task_level),
   };
 }
 
