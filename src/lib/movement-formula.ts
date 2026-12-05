@@ -1,7 +1,7 @@
 /**
  * How movement turns into screen time. The database computes the credited minutes with the same
  * rules (public.movement_formula, public.movement_pass_minutes, public.movement_day_minutes and
- * complete_step_pass, Lovable prompt 9); keep the two aligned. The app uses this file only to show
+ * complete_step_pass, Lovable prompts 9 and 10); keep the two aligned. The app uses this file only to show
  * the rules and to estimate minutes live.
  *
  * - Every age from 8 to 18 has its own formula (from the birth year, entered when the child account
@@ -41,7 +41,8 @@ export const EMPTY_MOVEMENT_SETTINGS: MovementSettings = {
   dailyStepsMaxMinutes: null,
 };
 
-export const DEFAULT_DAILY_STEPS_MAX_MINUTES = 30;
+/** Most minutes from steps outside passes when the parent has not chosen (database: movement_formula). */
+export const DEFAULT_DAILY_STEPS_MAX_MINUTES = 60;
 /** "Inget tak": no day has more minutes than this. */
 export const NO_DAILY_STEPS_CAP = 1440;
 /** A pass confirms at most this many steps per GPS meter (a short child's stride is about 0.45 m). */

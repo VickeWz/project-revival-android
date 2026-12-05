@@ -42,7 +42,7 @@ export const PARENT_HELP: HelpGroup[] = [
       },
       {
         question: "Hur räknas steg och pass?",
-        answer: "Varje ålder från 8 till 18 år har sin egen formel. I ett pass blir steg och GPS-sträcka poäng, till exempel 150 steg = 1 poäng och 1 km = 3 poäng för en 10-åring; äldre barn behöver fler steg. Skärmtiden växer ju längre passet pågår: 20 poäng ger 16 minuter, 40 poäng 40 minuter och 80 poäng 2 timmar. Steg utanför pass ger tid upp till ett tak per dag, 30 minuter om du inte väljer något annat. Åldern anges när barnet skapar kontot, och du kan ändra den och talen under Skärmtid från rörelse på barnets sida.",
+        answer: "Varje ålder från 8 till 18 år har sin egen formel. I ett pass blir steg och GPS-sträcka poäng, till exempel 150 steg = 1 poäng och 1 km = 3 poäng för en 10-åring; äldre barn behöver fler steg. Skärmtiden växer ju längre passet pågår: 20 poäng ger 16 minuter, 40 poäng 40 minuter och 80 poäng 2 timmar. Steg utanför pass ger tid upp till ett tak per dag, 60 minuter om du inte väljer något annat. Åldern anges när barnet skapar kontot, och du kan ändra den och talen under Skärmtid från rörelse på barnets sida.",
       },
       {
         question: "Kan barnet fuska genom att skaka telefonen?",

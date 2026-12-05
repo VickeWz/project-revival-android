@@ -171,7 +171,11 @@ describe("screen time grows the longer a pass goes on", () => {
 describe("everyday steps", () => {
   const formula = movementFormula({ ...parseMovementSettings(null), stepsPerMinute: 200 }, now);
 
-  it("give minutes up to the daily cap", () => {
+  it("give minutes up to the daily cap, 60 minutes unless the parent chose another", () => {
+    expect(DEFAULT_DAILY_STEPS_MAX_MINUTES).toBe(60);
+    // 10 000 steps for a 10-year-old (150 steps a minute) is 66 minutes, so the cap gives 60.
+    expect(dailyStepMinutes(movementFormula(null, now), 10000)).toBe(57);
+    expect(dailyStepMinutes(atAge(10), 10000)).toBe(60);
     expect(dailyStepMinutes(formula, 4000)).toBe(20);
     expect(dailyStepMinutes(formula, 20000)).toBe(DEFAULT_DAILY_STEPS_MAX_MINUTES);
     expect(dailyStepMinutes({ ...formula, dailyStepsMaxMinutes: NO_DAILY_STEPS_CAP }, 20000)).toBe(100);
