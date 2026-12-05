@@ -30,7 +30,7 @@ const DETAILS: { icon: LucideIcon; title: string; summary: string; items: string
       "Under pass: sträckan i meter, mätt med GPS medan passet pågår. Var du har varit sparas inte.",
       "Namn och e-postadress för kontot.",
       "Skärmtid, avslutade pass, uppgiftsrundor och utmaningar.",
-      "Barnets födelseår, om en förälder anger det.",
+      "Barnets födelseår, från åldern som anges när kontot skapas.",
       "Ett id för barnets telefon som GameRun skapar (inte telefonnummer eller IMEI), så att ett barnkonto bara används på en telefon.",
     ],
   },

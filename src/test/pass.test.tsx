@@ -44,7 +44,7 @@ vi.mock('@/services/passTracking', () => ({
 vi.mock('@/hooks/useMovementChallenges', () => ({
   useMovementChallenges: () => ({ challenges: mocks.challenges, ready: true, loading: false, refresh: mocks.refreshChallenges }),
 }));
-// A child of unknown age: 200 steps = 1 min, 1 km = 2 min extra, at most 30 min from everyday steps.
+// 200 steps = 1 point, 1 km = 2 points, at most 30 min from everyday steps (200 steps a minute).
 vi.mock('@/hooks/useMovementFormula', () => ({
   useMovementFormula: () => ({ formula: { age: null, stepsPerMinute: 200, minutesPerKm: 2, dailyStepsMaxMinutes: 30 } }),
 }));
@@ -224,10 +224,11 @@ it('starts a round of five questions from a subject and saves it once at the end
 it('counts steps only as far as the GPS distance allows while the pass stays active', async () => {
   await startPass();
   const { act } = await import('@testing-library/react');
-  // 400 m confirms up to 1 000 steps and adds 0.8 min (2 min per km).
+  // 400 m confirms up to 1 000 steps and adds 0.8 points (2 per km). The points grow into minutes:
+  // 1.4 points give the first minute, 2.8 the second, 5.5 the fourth.
   act(() => mocks.onGps?.(400, true));
   expect(screen.getByText('Sträcka (GPS)')).toBeInTheDocument();
-  const samples: Array<[number, number]> = [[199, 1], [200, 1], [240, 2], [1000, 5], [3000, 5]];
+  const samples: Array<[number, number]> = [[199, 1], [200, 1], [500, 2], [1000, 4], [3000, 4]];
   for (const [steps, minutes] of samples) {
     act(() => mocks.onData?.({ steps, distance: 110, activeMinutes: 1 }));
     // Thousands are grouped with a space ("3 000").

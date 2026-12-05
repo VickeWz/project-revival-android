@@ -42,7 +42,7 @@ export const PARENT_HELP: HelpGroup[] = [
       },
       {
         question: "Hur räknas steg och pass?",
-        answer: "Äldre barn behöver fler steg för en minut: 8–10 år 150 steg, 11–13 år 200 och från 14 år 250. Varje kilometer i ett pass ger extra minuter. Steg utanför pass ger tid upp till ett tak per dag, 30 minuter om du inte väljer något annat. Ange barnets födelseår och ändra talen under Skärmtid från rörelse på barnets sida.",
+        answer: "Varje ålder från 8 till 18 år har sin egen formel. I ett pass blir steg och GPS-sträcka poäng, till exempel 150 steg = 1 poäng och 1 km = 3 poäng för en 10-åring; äldre barn behöver fler steg. Skärmtiden växer ju längre passet pågår: 20 poäng ger 16 minuter, 40 poäng 40 minuter och 80 poäng 2 timmar. Steg utanför pass ger tid upp till ett tak per dag, 30 minuter om du inte väljer något annat. Åldern anges när barnet skapar kontot, och du kan ändra den och talen under Skärmtid från rörelse på barnets sida.",
       },
       {
         question: "Kan barnet fuska genom att skaka telefonen?",
@@ -96,7 +96,7 @@ export const PARENT_HELP: HelpGroup[] = [
     questions: [
       {
         question: "Vad sparas om mitt barn?",
-        answer: "Dagens steg, avslutade pass (steg och sträcka, inte var barnet har varit), uppgiftsrundor, utmaningar, skärmtid och födelseår om du anger det. Bara barnet och kopplade föräldrar ser uppgifterna.",
+        answer: "Dagens steg, avslutade pass (steg och sträcka, inte var barnet har varit), uppgiftsrundor, utmaningar, skärmtid och födelseår (från åldern som anges när kontot skapas). Bara barnet och kopplade föräldrar ser uppgifterna.",
         link: { label: "Läs mer om integritet", to: "/privacy-policy" },
       },
       {
@@ -116,8 +116,8 @@ export const CHILD_HELP: HelpGroup[] = [
         answer: "Gå eller spring i ett pass, gör uppgifter i matte, svenska och engelska, eller klara utmaningar under Tjäna → Rörelse. Dina vanliga steg under dagen ger också lite tid.",
       },
       {
-        question: "Hur många steg ger en minut?",
-        answer: "Det beror på din ålder, och din förälder kan ändra det. Du ser vad som gäller för dig under Tjäna → Rörelse. Varje kilometer i ett pass ger extra minuter.",
+        question: "Hur mycket tid ger ett pass?",
+        answer: "Ju längre du rör dig i ett pass, desto mer ger varje steg: en timme ger mer än dubbelt så mycket som en halvtimme. Hur många steg som behövs beror på din ålder, och varje kilometer ger extra. Du ser vad som gäller för dig under Tjäna → Rörelse.",
       },
       {
         question: "Varför gav passet ingen tid?",

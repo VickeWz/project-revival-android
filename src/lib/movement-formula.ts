@@ -1,14 +1,19 @@
 /**
  * How movement turns into screen time. The database computes the credited minutes with the same
- * rules (public.movement_formula, public.movement_day_minutes and complete_step_pass, Lovable
- * prompt 7); keep the two aligned. The app uses this file only to show the rules and to estimate
- * minutes live.
+ * rules (public.movement_formula, public.movement_pass_minutes, public.movement_day_minutes and
+ * complete_step_pass, Lovable prompt 9); keep the two aligned. The app uses this file only to show
+ * the rules and to estimate minutes live.
  *
- * - Older children need more steps for a minute (from the birth year), unless the parent chose a number.
- * - In a pass, steps count only as far as the GPS distance allows, and every km gives extra minutes.
+ * - Every age from 8 to 18 has its own formula (from the birth year, entered when the child account
+ *   is created): older children need more steps for a point and get fewer points per km. The parent
+ *   can choose other numbers.
+ * - In a pass, steps count only as far as the GPS distance allows, and the distance gives points too.
  *   Shaking the phone on the spot gives steps but no distance, so it gives no pass minutes.
- * - All other steps of the day (and pass steps the GPS did not confirm) give minutes up to the
- *   parent's daily cap.
+ * - A pass's points become screen time on a growing curve: the longer the child keeps moving, the
+ *   more each step gives (twice as much after 40 points, four times after 80, then level).
+ *   Time is used only to stop cheating (no more steps per second or meters per second than a runner).
+ * - All other steps of the day (and pass steps the GPS did not confirm) give one minute per
+ *   stepsPerMinute steps, up to the parent's daily cap.
  */
 
 export interface MovementSettings {
@@ -22,7 +27,9 @@ export interface MovementSettings {
 
 export interface MovementFormula {
   age: number | null;
+  /** Steps for one point in a pass, and for one minute outside passes (database: steps_per_minute). */
   stepsPerMinute: number;
+  /** Points per GPS km in a pass (database: minutes_per_km). */
   minutesPerKm: number;
   dailyStepsMaxMinutes: number;
 }
@@ -46,9 +53,26 @@ export const MAX_PASS_SPEED = 7;
 /** More steps per second than this is not walking or running. */
 export const MAX_PASS_CADENCE = 4;
 
+/** In a pass, each point is worth twice as much after this many points as at the start... */
+export const PASS_DOUBLING_POINTS = 40;
+/** ...and the growth stops here (four times as much, 120 minutes); after that every point gives the same. */
+export const PASS_GROWTH_STOP_POINTS = 80;
+
 export const STEPS_PER_MINUTE_CHOICES = [100, 150, 200, 250, 300, 400] as const;
 export const MINUTES_PER_KM_CHOICES = [0, 1, 2, 3, 4, 5] as const;
 export const DAILY_STEPS_MAX_CHOICES = [0, 15, 30, 60, 90, 120, NO_DAILY_STEPS_CAP] as const;
+
+/** Ages with a formula of their own; younger and older children use the nearest one. */
+export const FORMULA_MIN_AGE = 8;
+export const FORMULA_MAX_AGE = 18;
+/** Without a birth year the child counts as this age. */
+export const UNKNOWN_AGE = 12;
+/** Steps for one point, by age 8 to 18 (the database has the same list). */
+const STEPS_BY_AGE = [130, 140, 150, 160, 175, 190, 205, 220, 235, 250, 260] as const;
+
+/** Ages a child can give when the account is created, and the birth years a parent can choose. */
+export const MIN_CHILD_AGE = 5;
+export const MAX_CHILD_AGE = 19;
 
 const stockholmYear = (now: Date) =>
   Number(new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Stockholm", year: "numeric" }).format(now));
@@ -60,18 +84,33 @@ export function ageFromBirthYear(birthYear: number | null | undefined, now = new
   return age >= 0 && age <= 120 ? age : null;
 }
 
-/** Birth years a parent can choose: ages 5 to 19 this year, youngest first. */
-export function birthYearChoices(now = new Date()): number[] {
-  const year = stockholmYear(now);
-  return Array.from({ length: 15 }, (_, index) => year - 5 - index);
+/** The birth year saved for an age given at signup (the age it turns this calendar year). */
+export function birthYearForAge(age: number, now = new Date()): number {
+  return stockholmYear(now) - age;
 }
 
-/** The standard by age: older children need more steps and get less per km. */
+/** Ages a child can choose at signup, youngest first. */
+export const childAgeChoices = (): number[] =>
+  Array.from({ length: MAX_CHILD_AGE - MIN_CHILD_AGE + 1 }, (_, index) => MIN_CHILD_AGE + index);
+
+/** Birth years a parent can choose: ages 5 to 19 this year, youngest first. */
+export function birthYearChoices(now = new Date()): number[] {
+  return childAgeChoices().map((age) => birthYearForAge(age, now));
+}
+
+/** The age whose formula applies: 8 to 18, and 12 when the age is unknown. */
+export function formulaAge(age: number | null): number {
+  if (age === null) return UNKNOWN_AGE;
+  return Math.min(FORMULA_MAX_AGE, Math.max(FORMULA_MIN_AGE, Math.floor(age)));
+}
+
+/** Each age's own formula: older children need more steps for a point and get fewer points per km. */
 export function formulaForAge(age: number | null): { stepsPerMinute: number; minutesPerKm: number } {
-  if (age === null) return { stepsPerMinute: 200, minutesPerKm: 2 };
-  if (age <= 10) return { stepsPerMinute: 150, minutesPerKm: 3 };
-  if (age <= 13) return { stepsPerMinute: 200, minutesPerKm: 2 };
-  return { stepsPerMinute: 250, minutesPerKm: 1 };
+  const year = formulaAge(age);
+  return {
+    stepsPerMinute: STEPS_BY_AGE[year - FORMULA_MIN_AGE] ?? STEPS_BY_AGE[0],
+    minutesPerKm: year <= 11 ? 3 : year <= 15 ? 2 : 1,
+  };
 }
 
 export function movementFormula(settings: MovementSettings | null | undefined, now = new Date()): MovementFormula {
@@ -124,10 +163,60 @@ export function verifiedPass(steps: number, gpsMeters: number | null, seconds: n
   };
 }
 
-/** Whole minutes for confirmed pass steps and meters (exact integer arithmetic, like the database). */
-export function passMinutes(formula: MovementFormula, pass: { steps: number; meters: number }): number {
+/** A pass's points: stepsPerMinute steps give one point, and every km gives minutesPerKm points. */
+export function passPoints(formula: MovementFormula, pass: { steps: number; meters: number }): number {
   const spm = formula.stepsPerMinute;
-  return Math.floor((whole(pass.steps) * 1000 + whole(pass.meters) * formula.minutesPerKm * spm) / (spm * 1000));
+  if (!(spm > 0)) return 0;
+  // The same order of operations as the database, so both round alike.
+  return (whole(pass.steps) * 1000 + whole(pass.meters) * whole(formula.minutesPerKm) * spm) / (spm * 1000);
+}
+
+const GROWTH_STOP_MINUTES = PASS_DOUBLING_POINTS * (2 ** (PASS_GROWTH_STOP_POINTS / PASS_DOUBLING_POINTS) - 1);
+const TOP_RATE = Math.LN2 * 2 ** (PASS_GROWTH_STOP_POINTS / PASS_DOUBLING_POINTS);
+
+/**
+ * Screen time (not rounded) for a pass's points: 40 × (2^(points / 40) − 1), so every point is worth
+ * a little more than the one before (0.69 min at the start, 1.4 after 40 points, 2.8 after 80).
+ * After 80 points (120 minutes) every point gives 2.8 minutes.
+ */
+export function minutesForPoints(points: number): number {
+  if (!(points > 0)) return 0;
+  if (points <= PASS_GROWTH_STOP_POINTS) return PASS_DOUBLING_POINTS * (2 ** (points / PASS_DOUBLING_POINTS) - 1);
+  return GROWTH_STOP_MINUTES + TOP_RATE * (points - PASS_GROWTH_STOP_POINTS);
+}
+
+/** The points a pass needs for the given minutes (the inverse of minutesForPoints). */
+export function pointsForMinutes(minutes: number): number {
+  if (!(minutes > 0)) return 0;
+  if (minutes <= GROWTH_STOP_MINUTES) return PASS_DOUBLING_POINTS * Math.log2(minutes / PASS_DOUBLING_POINTS + 1);
+  return PASS_GROWTH_STOP_POINTS + (minutes - GROWTH_STOP_MINUTES) / TOP_RATE;
+}
+
+/** How much a point is worth now compared with the start of the pass: 1 to 4. */
+export function passRate(points: number): number {
+  return 2 ** (Math.min(Math.max(points, 0), PASS_GROWTH_STOP_POINTS) / PASS_DOUBLING_POINTS);
+}
+
+const wholeMinutes = (minutes: number) => Math.floor(minutes + 1e-9);
+
+/** Whole minutes for a pass's confirmed steps and meters (like the database). */
+export function passMinutes(formula: MovementFormula, pass: { steps: number; meters: number }): number {
+  return wholeMinutes(minutesForPoints(passPoints(formula, pass)));
+}
+
+/** Live: how far the pass has come toward its next whole minute, and about how many steps are left. */
+export function nextPassMinute(formula: MovementFormula, pass: { steps: number; meters: number }): { share: number; steps: number } {
+  const points = passPoints(formula, pass);
+  const minutes = wholeMinutes(minutesForPoints(points));
+  const from = pointsForMinutes(minutes);
+  const to = pointsForMinutes(minutes + 1);
+  const share = to > from ? Math.min(1, Math.max(0, (points - from) / (to - from))) : 0;
+  return { share, steps: Math.max(1, Math.ceil((to - points) * formula.stepsPerMinute - 1e-6)) };
+}
+
+/** Example for the rules: minutes for a pass of this length at a calm walk (100 steps and 67 m a minute). */
+export function exampleWalkMinutes(formula: MovementFormula, walkMinutes: number): number {
+  return passMinutes(formula, { steps: walkMinutes * 100, meters: Math.round(walkMinutes * 66.7) });
 }
 
 /** Minutes from the day's other steps, up to the daily cap. */
@@ -136,10 +225,14 @@ export function dailyStepMinutes(formula: MovementFormula, dailySteps: number, v
   return Math.min(formula.dailyStepsMaxMinutes, Math.floor(other / formula.stepsPerMinute));
 }
 
-export const describeSteps = (formula: MovementFormula) => `${formula.stepsPerMinute} steg = 1 min`;
+export const describeSteps = (formula: MovementFormula) => `${formula.stepsPerMinute} steg = 1 poäng`;
 
 export const describeKm = (formula: MovementFormula) =>
-  formula.minutesPerKm > 0 ? `1 km = ${formula.minutesPerKm} min extra` : "Ingen extra tid för sträckan";
+  formula.minutesPerKm > 0 ? `1 km = ${formula.minutesPerKm} poäng` : "Sträckan ger inga poäng";
+
+/** The growing curve in one line, e.g. "30 min promenad ger 22 min, 60 min ger 58 min". */
+export const describeExample = (formula: MovementFormula) =>
+  `30 min promenad ger ${exampleWalkMinutes(formula, 30)} min, 60 min ger ${exampleWalkMinutes(formula, 60)} min`;
 
 export function describeDailyCap(formula: MovementFormula): string {
   if (formula.dailyStepsMaxMinutes <= 0) return "Steg utanför pass ger ingen tid";

@@ -12,6 +12,7 @@ import {
   ageFromBirthYear,
   birthYearChoices,
   describeDailyCap,
+  describeExample,
   describeKm,
   describeSteps,
   formulaForAge,
@@ -26,8 +27,8 @@ type Option = { value: number | null; label: string; hint?: string; aria: string
 
 /**
  * On the parent's child screen: how steps and distance turn into screen time for this child. The
- * birth year sets the standard (older children need more steps); the parent can choose other
- * numbers and the cap for steps outside GPS passes. Every choice saves at once.
+ * birth year (given when the child's account is created) picks the age's own formula; the parent can
+ * choose other numbers and the cap for steps outside GPS passes. Every choice saves at once.
  */
 export function MovementFormulaCard({ childId, childName }: { childId: string; childName: string }) {
   const { settings, formula, loading, error: loadError, save } = useMovementFormula(childId);
@@ -70,6 +71,11 @@ export function MovementFormulaCard({ childId, childName }: { childId: string; c
         </div>
       </div>
 
+      <p className="rounded-2xl bg-muted px-4 py-3 text-sm">
+        I ett pass växer skärmtiden ju längre {childName} rör sig: 20 poäng ger 16 min, 40 poäng 40 min och
+        80 poäng 2 timmar. I lugn takt: {describeExample(formula)}.
+      </p>
+
       <label className="block space-y-1.5">
         <span className="block text-sm font-semibold">Födelseår</span>
         <select
@@ -88,12 +94,13 @@ export function MovementFormulaCard({ childId, childName }: { childId: string; c
           ))}
         </select>
         <span className="block text-xs text-muted-foreground">
-          Ju äldre, desto fler steg för en minut: 8–10 år 150 steg och 3 min per km, 11–13 år 200 och 2, 14 år och äldre 250 och 1.
+          Varje ålder från 8 till 18 år har sin egen formel. Äldre barn behöver fler steg för en poäng (8 år 130, 12 år 175,
+          18 år 260) och får färre poäng per km (3, 2 eller 1). Åldern anges när barnet skapar kontot.
         </span>
       </label>
 
       <Chips
-        label="Steg för 1 minut"
+        label="Steg för 1 poäng"
         options={[
           { value: null, label: "Efter ålder", hint: String(standard.stepsPerMinute), aria: `Efter ålder: ${standard.stepsPerMinute} steg` },
           ...STEPS_PER_MINUTE_CHOICES.map((steps) => ({ value: steps, label: String(steps), aria: `${steps} steg` })),
@@ -101,25 +108,25 @@ export function MovementFormulaCard({ childId, childName }: { childId: string; c
         selected={shown("stepsPerMinute")}
         saving={savingValue("stepsPerMinute")}
         disabled={disabled}
-        onChoose={(value) => void change("stepsPerMinute", value, value === null ? "Steg per minut följer åldern" : `${value} steg ger 1 minut`)}
+        onChoose={(value) => void change("stepsPerMinute", value, value === null ? "Steg per poäng följer åldern" : `${value} steg ger 1 poäng`)}
       />
 
       <Chips
-        label="Extra minuter per km"
+        label="Poäng per km"
         hint="Sträckan mäts med GPS under pass. Steg på stället ger ingen sträcka och ingen tid i passet."
         options={[
-          { value: null, label: "Efter ålder", hint: `${standard.minutesPerKm} min`, aria: `Efter ålder: ${standard.minutesPerKm} minuter per km` },
-          ...MINUTES_PER_KM_CHOICES.map((minutes) => ({ value: minutes, label: `${minutes} min`, aria: `${minutes} minuter per km` })),
+          { value: null, label: "Efter ålder", hint: String(standard.minutesPerKm), aria: `Efter ålder: ${standard.minutesPerKm} poäng per km` },
+          ...MINUTES_PER_KM_CHOICES.map((points) => ({ value: points, label: String(points), aria: `${points} poäng per km` })),
         ]}
         selected={shown("minutesPerKm")}
         saving={savingValue("minutesPerKm")}
         disabled={disabled}
-        onChoose={(value) => void change("minutesPerKm", value, value === null ? "Minuter per km följer åldern" : `1 km ger ${value} min extra`)}
+        onChoose={(value) => void change("minutesPerKm", value, value === null ? "Poäng per km följer åldern" : `1 km ger ${value} poäng`)}
       />
 
       <Chips
         label="Steg utanför pass ger högst"
-        hint="Vardagssteg (och pass utan GPS) kan inte kontrolleras, så de ger tid bara upp till taket per dag."
+        hint={`Vardagssteg (och pass utan GPS) kan inte kontrolleras: ${formula.stepsPerMinute} steg ger 1 minut, men bara upp till taket per dag.`}
         options={DAILY_STEPS_MAX_CHOICES.map((minutes) => ({
           value: minutes,
           label: minutes === 0 ? "Inget" : minutes >= NO_DAILY_STEPS_CAP ? "Inget tak" : `${minutes} min`,

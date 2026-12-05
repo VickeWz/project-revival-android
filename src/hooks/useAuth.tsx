@@ -17,7 +17,7 @@ interface AuthContextType {
   session: Session | null;
   profile: Profile | null;
   loading: boolean;
-  signUp: (email: string, password: string, displayName: string, role: 'parent' | 'child') => Promise<{ error: Error | null; needsConfirmation?: boolean }>;
+  signUp: (email: string, password: string, displayName: string, role: 'parent' | 'child', birthYear?: number | null) => Promise<{ error: Error | null; needsConfirmation?: boolean }>;
   signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
@@ -82,15 +82,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => subscription.unsubscribe();
   }, []);
 
-  const signUp = async (email: string, password: string, displayName: string, role: 'parent' | 'child') => {
+  const signUp = async (email: string, password: string, displayName: string, role: 'parent' | 'child', birthYear: number | null = null) => {
     try {
       const { data, error } = await supabase.auth.signUp({
         email,
         password,
         options: {
           emailRedirectTo: window.location.origin,
-          // Profile (and a child's screen-time balance) is created by a database trigger.
-          data: { display_name: displayName, role },
+          // Profile (and a child's screen-time balance and birth year) is created by a database trigger.
+          data: { display_name: displayName, role, ...(role === 'child' && birthYear !== null ? { birth_year: birthYear } : {}) },
         },
       });
 

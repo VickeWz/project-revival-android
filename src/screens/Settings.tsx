@@ -83,7 +83,7 @@ export default function Settings() {
             description={goalLoading ? "Laddar…" : goalError ? "Kunde inte hämta stegmålet" : `${dailyStepGoal.toLocaleString("sv-SE")} steg`}
             {...(!goalLoading && !goalError ? { onClick: () => setGoalModalOpen(true) } : {})}
           />
-          <Row icon={<Clock className="h-5 w-5" />} title="Skärmtid från steg" description={`${describeSteps(formula)} · ${describeKm(formula)}`} />
+          <Row icon={<Clock className="h-5 w-5" />} title="Skärmtid från rörelse" description={`${describeSteps(formula)} · ${describeKm(formula)} · längre pass ger mer per steg`} />
         </Group>
       ) : (
         <Group title="Konto">

@@ -9,7 +9,6 @@ import { useAuth } from "@/hooks/useAuth";
 import { useActivityGoal } from "@/hooks/useActivityGoal";
 import { healthKitService, type HealthData } from "@/services/healthKit";
 import { formatPassDistance } from "@/lib/pass-metrics";
-import { describeSteps } from "@/lib/movement-formula";
 import { useMovementFormula } from "@/hooks/useMovementFormula";
 import { createDailyStepSync } from "@/lib/daily-steps";
 import { claimYesterdayOnce, createStepRewardSync, type StepClaim } from "@/lib/step-rewards";
@@ -150,7 +149,7 @@ export default function ChildDashboard() {
       <section aria-labelledby="earn-heading" className="space-y-3">
         <h2 id="earn-heading" className="font-display text-lg font-semibold">Tjäna mer tid</h2>
         <div className="grid grid-cols-2 gap-3">
-          <EarnTile to="/pass?del=rorelse" icon={Footprints} title="Rörelse" text={describeSteps(formula)} />
+          <EarnTile to="/pass?del=rorelse" icon={Footprints} title="Rörelse" text="Längre pass ger mer" />
           <EarnTile to="/pass?del=uppgifter" icon={Brain} title="Uppgifter" text={`Rätt svar = ${MINUTES_PER_CORRECT} min`} />
         </div>
       </section>

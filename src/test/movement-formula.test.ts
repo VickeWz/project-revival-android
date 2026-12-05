@@ -4,31 +4,59 @@ import {
   NO_DAILY_STEPS_CAP,
   ageFromBirthYear,
   birthYearChoices,
+  birthYearForAge,
+  childAgeChoices,
   dailyStepMinutes,
   describeDailyCap,
+  describeExample,
   describeKm,
+  describeSteps,
+  exampleWalkMinutes,
   formulaForAge,
+  minutesForPoints,
   movementFormula,
+  nextPassMinute,
   parseMovementSettings,
   passMinutes,
+  passPoints,
+  passRate,
+  pointsForMinutes,
   verifiedPass,
 } from "@/lib/movement-formula";
 import { stepsToNextMinute } from "@/lib/pass-metrics";
 
 const now = new Date("2026-06-01T12:00:00+02:00");
+const atAge = (age: number) =>
+  movementFormula({ birthYear: birthYearForAge(age, now), stepsPerMinute: null, minutesPerKm: null, dailyStepsMaxMinutes: null }, now);
 
-describe("movement formula by age", () => {
-  it("asks older children for more steps and gives them less per km", () => {
-    expect(formulaForAge(8)).toEqual({ stepsPerMinute: 150, minutesPerKm: 3 });
-    expect(formulaForAge(10)).toEqual({ stepsPerMinute: 150, minutesPerKm: 3 });
-    expect(formulaForAge(11)).toEqual({ stepsPerMinute: 200, minutesPerKm: 2 });
-    expect(formulaForAge(13)).toEqual({ stepsPerMinute: 200, minutesPerKm: 2 });
-    expect(formulaForAge(14)).toEqual({ stepsPerMinute: 250, minutesPerKm: 1 });
-    expect(formulaForAge(18)).toEqual({ stepsPerMinute: 250, minutesPerKm: 1 });
+describe("a formula for every age", () => {
+  it("has its own numbers for each age from 8 to 18", () => {
+    const table = Array.from({ length: 11 }, (_, index) => [8 + index, formulaForAge(8 + index)]);
+    expect(Object.fromEntries(table)).toEqual({
+      8: { stepsPerMinute: 130, minutesPerKm: 3 },
+      9: { stepsPerMinute: 140, minutesPerKm: 3 },
+      10: { stepsPerMinute: 150, minutesPerKm: 3 },
+      11: { stepsPerMinute: 160, minutesPerKm: 3 },
+      12: { stepsPerMinute: 175, minutesPerKm: 2 },
+      13: { stepsPerMinute: 190, minutesPerKm: 2 },
+      14: { stepsPerMinute: 205, minutesPerKm: 2 },
+      15: { stepsPerMinute: 220, minutesPerKm: 2 },
+      16: { stepsPerMinute: 235, minutesPerKm: 1 },
+      17: { stepsPerMinute: 250, minutesPerKm: 1 },
+      18: { stepsPerMinute: 260, minutesPerKm: 1 },
+    });
   });
 
-  it("keeps the old 200 steps per minute when the birth year is unknown", () => {
-    expect(movementFormula(null, now)).toEqual({ age: null, stepsPerMinute: 200, minutesPerKm: 2, dailyStepsMaxMinutes: DEFAULT_DAILY_STEPS_MAX_MINUTES });
+  it("uses the nearest age outside 8 to 18, and 12 when the age is unknown", () => {
+    expect(formulaForAge(5)).toEqual(formulaForAge(8));
+    expect(formulaForAge(19)).toEqual(formulaForAge(18));
+    expect(movementFormula(null, now)).toEqual({ age: null, stepsPerMinute: 175, minutesPerKm: 2, dailyStepsMaxMinutes: DEFAULT_DAILY_STEPS_MAX_MINUTES });
+  });
+
+  it("gives older children less for the same walk", () => {
+    const thirty = [8, 10, 12, 14, 16, 18].map((age) => exampleWalkMinutes(atAge(age), 30));
+    expect(thirty).toEqual([...thirty].sort((a, b) => b - a));
+    expect(new Set(thirty).size).toBe(thirty.length);
   });
 
   it("counts the age from the birth year in Stockholm's calendar year", () => {
@@ -40,10 +68,17 @@ describe("movement formula by age", () => {
     expect(birthYearChoices(now)).toHaveLength(15);
   });
 
+  it("turns the age given at signup into a birth year and back", () => {
+    expect(childAgeChoices()).toEqual([5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
+    expect(birthYearForAge(12, now)).toBe(2014);
+    for (const age of childAgeChoices()) expect(ageFromBirthYear(birthYearForAge(age, now), now)).toBe(age);
+  });
+
   it("uses the parent's own numbers before the age", () => {
     const formula = movementFormula({ birthYear: 2016, stepsPerMinute: 300, minutesPerKm: 0, dailyStepsMaxMinutes: 0 }, now);
     expect(formula).toEqual({ age: 10, stepsPerMinute: 300, minutesPerKm: 0, dailyStepsMaxMinutes: 0 });
-    expect(describeKm(formula)).toBe("Ingen extra tid för sträckan");
+    expect(describeSteps(formula)).toBe("300 steg = 1 poäng");
+    expect(describeKm(formula)).toBe("Sträckan ger inga poäng");
     expect(describeDailyCap(formula)).toBe("Steg utanför pass ger ingen tid");
     expect(describeDailyCap({ ...formula, dailyStepsMaxMinutes: NO_DAILY_STEPS_CAP })).toBe("Steg utanför pass ger tid utan tak");
   });
@@ -57,14 +92,58 @@ describe("movement formula by age", () => {
   });
 });
 
-describe("passes need GPS distance", () => {
-  const ten = movementFormula({ birthYear: 2016, stepsPerMinute: null, minutesPerKm: null, dailyStepsMaxMinutes: null }, now);
+describe("screen time grows the longer a pass goes on", () => {
+  const ten = atAge(10);
 
-  it("gives a real walk its steps and extra minutes per km", () => {
-    // 1 km in 15 minutes, 1 500 steps: 10 min for the steps + 3 min for the km.
+  it("doubles the worth of a point after 40 points and stops growing at 80", () => {
+    expect(minutesForPoints(0)).toBe(0);
+    expect(minutesForPoints(20)).toBeCloseTo(16.57, 2);
+    expect(minutesForPoints(40)).toBe(40);
+    expect(minutesForPoints(80)).toBe(120);
+    // After 80 points every point gives what it gave at 80 (4 × 0.69 minutes).
+    expect(minutesForPoints(100)).toBeCloseTo(120 + 20 * 4 * Math.LN2, 9);
+    expect(passRate(0)).toBe(1);
+    expect(passRate(40)).toBe(2);
+    expect(passRate(80)).toBe(4);
+    expect(passRate(500)).toBe(4);
+  });
+
+  it("gives more per step the longer the walk (10 years, calm pace)", () => {
+    expect(exampleWalkMinutes(ten, 30)).toBe(22);
+    expect(exampleWalkMinutes(ten, 60)).toBe(58);
+    expect(exampleWalkMinutes(ten, 90)).toBe(114);
+    expect(describeExample(ten)).toBe("30 min promenad ger 22 min, 60 min ger 58 min");
+  });
+
+  it("counts steps and km as points", () => {
+    // 1 km in 15 minutes, 1 500 steps: 10 points for the steps + 3 for the km = 13 points, 10 minutes.
     const pass = verifiedPass(1500, 1000, 900);
     expect(pass).toEqual({ steps: 1500, meters: 1000 });
-    expect(passMinutes(ten, pass)).toBe(13);
+    expect(passPoints(ten, pass)).toBe(13);
+    expect(passMinutes(ten, pass)).toBe(10);
+  });
+
+  it("finds the exact whole minutes at the edges", () => {
+    // 40 and 80 points at 150 steps a point.
+    expect(passMinutes(ten, { steps: 6000, meters: 0 })).toBe(40);
+    expect(passMinutes(ten, { steps: 5999, meters: 0 })).toBe(39);
+    expect(passMinutes(ten, { steps: 12000, meters: 0 })).toBe(120);
+    // The first minute needs 1.42 points: 214 steps.
+    expect(passMinutes(ten, { steps: 213, meters: 0 })).toBe(0);
+    expect(passMinutes(ten, { steps: 214, meters: 0 })).toBe(1);
+    for (const minutes of [1, 2, 10, 39, 40, 41, 119, 120, 121, 300]) {
+      expect(minutesForPoints(pointsForMinutes(minutes))).toBeCloseTo(minutes, 9);
+    }
+  });
+
+  it("shows how far it is to the next minute", () => {
+    expect(nextPassMinute(ten, { steps: 0, meters: 0 })).toEqual({ share: 0, steps: 214 });
+    expect(nextPassMinute(ten, { steps: 213, meters: 0 }).steps).toBe(1);
+    const halfway = nextPassMinute(ten, { steps: 107, meters: 0 });
+    expect(halfway.share).toBeGreaterThan(0.45);
+    expect(halfway.share).toBeLessThan(0.55);
+    // At 40 minutes a minute needs about half as many steps as at the start.
+    expect(nextPassMinute(ten, { steps: 6000, meters: 0 }).steps).toBe(108);
   });
 
   it("gives nothing for shaking the phone on the spot", () => {
@@ -87,27 +166,18 @@ describe("passes need GPS distance", () => {
     // Live readings during the pass skip the time check.
     expect(verifiedPass(20000, 5000, null)).toEqual({ steps: 12500, meters: 5000 });
   });
-
-  it("computes whole minutes exactly", () => {
-    const formula = movementFormula({ birthYear: null, stepsPerMinute: 150, minutesPerKm: 3, dailyStepsMaxMinutes: null }, now);
-    expect(passMinutes(formula, { steps: 299, meters: 0 })).toBe(1);
-    expect(passMinutes(formula, { steps: 300, meters: 0 })).toBe(2);
-    // 100 steps (2/3 min) + 111 m (0.333 min) is just under one minute.
-    expect(passMinutes(formula, { steps: 100, meters: 111 })).toBe(0);
-    expect(passMinutes(formula, { steps: 100, meters: 112 })).toBe(1);
-    expect(stepsToNextMinute(299, 150)).toBe(1);
-    expect(stepsToNextMinute(300, 150)).toBe(150);
-  });
 });
 
 describe("everyday steps", () => {
-  const formula = movementFormula(null, now);
+  const formula = movementFormula({ ...parseMovementSettings(null), stepsPerMinute: 200 }, now);
 
   it("give minutes up to the daily cap", () => {
     expect(dailyStepMinutes(formula, 4000)).toBe(20);
     expect(dailyStepMinutes(formula, 20000)).toBe(DEFAULT_DAILY_STEPS_MAX_MINUTES);
     expect(dailyStepMinutes({ ...formula, dailyStepsMaxMinutes: NO_DAILY_STEPS_CAP }, 20000)).toBe(100);
     expect(dailyStepMinutes({ ...formula, dailyStepsMaxMinutes: 0 }, 20000)).toBe(0);
+    expect(stepsToNextMinute(199, 200)).toBe(1);
+    expect(stepsToNextMinute(200, 200)).toBe(200);
   });
 
   it("leave out the steps a GPS pass already paid for", () => {

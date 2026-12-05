@@ -4,7 +4,7 @@ import { motion } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { formatPassDistance } from "@/lib/pass-metrics";
-import { describeDailyCap, describeKm, describeSteps, passMinutes, verifiedPass } from "@/lib/movement-formula";
+import { describeDailyCap, describeExample, describeKm, describeSteps, nextPassMinute, passMinutes, passPoints, passRate, verifiedPass } from "@/lib/movement-formula";
 import { useMovementFormula } from "@/hooks/useMovementFormula";
 import { completeStepPass } from "@/lib/step-rewards";
 import { AlertTriangle, Brain, Footprints, Play, Square, Trophy } from "lucide-react";
@@ -65,6 +65,9 @@ const NO_GPS_TEXT: Record<Exclude<PassGpsStatus, "running">, string> = {
   off: "Platstjänster är avstängda i telefonen.",
   unavailable: "Den här versionen av appen kan inte mäta sträckan.",
 };
+
+/** "1,4": how many times a step is worth now compared with the start of the pass. */
+const formatRate = (rate: number) => rate.toLocaleString("sv-SE", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 const formatTime = (seconds: number) => {
   const h = Math.floor(seconds / 3600);
@@ -135,10 +138,9 @@ export default function Pass() {
   const gpsRunning = gps.status === "running";
   const livePass = verifiedPass(passData.steps, gpsRunning ? (gps.meters ?? 0) : null, null);
   const earnedMinutes = passMinutes(formula, livePass);
-  const minuteUnits = formula.stepsPerMinute * 1000;
-  const passUnits = livePass.steps * 1000 + livePass.meters * formula.minutesPerKm * formula.stepsPerMinute;
-  const towardNextMinute = passUnits % minuteUnits;
-  const stepsToNext = Math.ceil((minuteUnits - towardNextMinute) / 1000);
+  // The minutes grow faster the longer the pass goes on, so the next minute needs fewer steps.
+  const nextMinute = nextPassMinute(formula, livePass);
+  const rate = passRate(passPoints(formula, livePass));
   const passMeters = gpsRunning ? livePass.meters : 0;
 
   // A challenge that reaches 100 % during the pass is announced once (pinned or not).
@@ -372,17 +374,25 @@ export default function Pass() {
                 role="progressbar"
                 aria-label="Mot nästa minut"
                 aria-valuemin={0}
-                aria-valuemax={minuteUnits}
-                aria-valuenow={towardNextMinute}
+                aria-valuemax={100}
+                aria-valuenow={Math.round(nextMinute.share * 100)}
               >
                 <motion.div
                   className="h-full rounded-full bg-reward"
-                  animate={{ width: `${(towardNextMinute / minuteUnits) * 100}%` }}
+                  animate={{ width: `${nextMinute.share * 100}%` }}
                 />
               </div>
               <p className="mt-2 text-sm text-muted-foreground">
-                {gps.status === "starting" ? "Startar GPS…" : `Nästa minut om ${stepsToNext} steg framåt`}
+                {gps.status === "starting" ? "Startar GPS…" : `Nästa minut om ${nextMinute.steps} steg framåt`}
               </p>
+              {gpsRunning && (
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {rate >= 4 ? "Högsta takten: varje steg ger" : "Varje steg ger mer ju längre du rör dig. Nu"}{" "}
+                  <span aria-label={`${formatRate(rate)} gånger så mycket som i början`} className="font-semibold tabular-nums text-reward">
+                    ×{formatRate(rate)}
+                  </span>
+                </p>
+              )}
               {gpsRunning && passData.steps - livePass.steps >= formula.stepsPerMinute && (
                 <p className="mt-1 text-xs text-muted-foreground">Steg utan sträcka räknas som vardagssteg.</p>
               )}
@@ -450,7 +460,7 @@ export default function Pass() {
       ? "Passet hade ingen GPS, så stegen räknas som vardagssteg när du öppnar Hem."
       : unverified >= formula.stepsPerMinute
         ? `${unverified.toLocaleString("sv-SE")} steg utan sträcka räknas som vardagssteg när du öppnar Hem.`
-        : earnedAny ? undefined : `Gå ${formula.stepsPerMinute} steg framåt för att tjäna en minut.`;
+        : earnedAny ? undefined : `Gå minst ${nextPassMinute(formula, { steps: 0, meters: 0 }).steps} steg framåt för att tjäna den första minuten.`;
     return (
       <RewardScreen
         title={earnedAny ? "Bra jobbat!" : "Passet är sparat"}
@@ -515,6 +525,9 @@ export default function Pass() {
                 <p className="text-sm text-muted-foreground">{describeSteps(formula)} · {describeKm(formula)}</p>
               </div>
             </div>
+            <p className="mt-4 text-sm text-foreground">
+              Ju längre passet pågår, desto mer ger varje steg: {describeExample(formula)}.
+            </p>
             <Button variant="reward" onClick={handleStart} disabled={starting} className="mt-5 h-14 w-full font-display text-base font-bold">
               <Play className="h-5 w-5" />
               {starting ? "Startar…" : "Starta pass"}

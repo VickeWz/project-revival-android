@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Users, User, ArrowLeft } from "lucide-react";
 import { GameRunLogo } from "@/components/GameRunLogo";
+import { birthYearForAge, childAgeChoices } from "@/lib/movement-formula";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
 import { signInErrorMessage } from "@/lib/auth-errors";
@@ -20,6 +21,8 @@ export default function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
+  // A child's age (this calendar year): every age has its own movement formula.
+  const [age, setAge] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   
   const { signUp, signIn } = useAuth();
@@ -58,7 +61,14 @@ export default function Login() {
           // Redirect handled by AuthRedirect in App.tsx
         }
       } else {
-        const { error, needsConfirmation } = await signUp(email, password, displayName, userType ?? "child");
+        const role = userType ?? "child";
+        const childAge = role === "child" ? Number(age) : null;
+        if (childAge !== null && !childAge) {
+          setIsLoading(false);
+          toast.error('Välj din ålder.');
+          return;
+        }
+        const { error, needsConfirmation } = await signUp(email, password, displayName, role, childAge === null ? null : birthYearForAge(childAge));
         setIsLoading(false);
         if (error) {
           toast.error("Kunde inte slutföra begäran. Kontrollera uppgifterna och försök igen.");
@@ -286,6 +296,28 @@ export default function Login() {
                   className="bg-muted border-border"
                 />
               </div>
+
+              {(userType ?? 'child') === 'child' && (
+                <div className="space-y-2">
+                  <Label htmlFor="age">Ålder</Label>
+                  <select
+                    id="age"
+                    value={age}
+                    onChange={(e) => setAge(e.target.value)}
+                    required
+                    aria-describedby="age-hint"
+                    className="flex h-10 w-full rounded-md border border-border bg-muted px-3 text-base text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 md:text-sm"
+                  >
+                    <option value="" disabled>Välj ålder</option>
+                    {childAgeChoices().map((choice) => (
+                      <option key={choice} value={choice}>{choice} år</option>
+                    ))}
+                  </select>
+                  <p id="age-hint" className="text-xs text-muted-foreground">
+                    Rörelse ger skärmtid efter din ålder. En förälder kan ändra den senare.
+                  </p>
+                </div>
+              )}
               
               <div className="space-y-2">
                 <Label htmlFor="email">E-post</Label>
