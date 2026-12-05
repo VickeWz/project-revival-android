@@ -72,8 +72,8 @@ export function MovementFormulaCard({ childId, childName }: { childId: string; c
       </div>
 
       <p className="rounded-2xl bg-muted px-4 py-3 text-sm">
-        I ett pass växer skärmtiden ju längre {childName} rör sig: 20 poäng ger 16 min, 40 poäng 40 min och
-        80 poäng 2 timmar. I lugn takt: {describeExample(formula)}.
+        I ett pass växer skärmtiden ju längre {childName} rör sig: 20 poäng ger 33 min, 40 poäng 80 min och
+        80 poäng 4 timmar. I lugn takt: {describeExample(formula)}.
       </p>
 
       <label className="block space-y-1.5">

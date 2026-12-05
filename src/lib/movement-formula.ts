@@ -56,8 +56,10 @@ export const MAX_PASS_CADENCE = 4;
 
 /** In a pass, each point is worth twice as much after this many points as at the start... */
 export const PASS_DOUBLING_POINTS = 40;
-/** ...and the growth stops here (four times as much, 120 minutes); after that every point gives the same. */
+/** ...and the growth stops here (four times as much, 240 minutes); after that every point gives the same. */
 export const PASS_GROWTH_STOP_POINTS = 80;
+/** The curve's size: 80 × (2^(points / 40) − 1) minutes, so the first point gives 1.4 minutes. */
+export const PASS_SCALE_MINUTES = 80;
 
 export const STEPS_PER_MINUTE_CHOICES = [100, 150, 200, 250, 300, 400] as const;
 export const MINUTES_PER_KM_CHOICES = [0, 1, 2, 3, 4, 5] as const;
@@ -172,24 +174,25 @@ export function passPoints(formula: MovementFormula, pass: { steps: number; mete
   return (whole(pass.steps) * 1000 + whole(pass.meters) * whole(formula.minutesPerKm) * spm) / (spm * 1000);
 }
 
-const GROWTH_STOP_MINUTES = PASS_DOUBLING_POINTS * (2 ** (PASS_GROWTH_STOP_POINTS / PASS_DOUBLING_POINTS) - 1);
-const TOP_RATE = Math.LN2 * 2 ** (PASS_GROWTH_STOP_POINTS / PASS_DOUBLING_POINTS);
+const GROWTH_STOP_MINUTES = PASS_SCALE_MINUTES * (2 ** (PASS_GROWTH_STOP_POINTS / PASS_DOUBLING_POINTS) - 1);
+// (80 / 40) × ln 2 × 4: the same number as the database's 8 × ln(2).
+const TOP_RATE = (PASS_SCALE_MINUTES / PASS_DOUBLING_POINTS) * Math.LN2 * 2 ** (PASS_GROWTH_STOP_POINTS / PASS_DOUBLING_POINTS);
 
 /**
- * Screen time (not rounded) for a pass's points: 40 × (2^(points / 40) − 1), so every point is worth
- * a little more than the one before (0.69 min at the start, 1.4 after 40 points, 2.8 after 80).
- * After 80 points (120 minutes) every point gives 2.8 minutes.
+ * Screen time (not rounded) for a pass's points: 80 × (2^(points / 40) − 1), so every point is worth
+ * a little more than the one before (1.4 min at the start, 2.8 after 40 points, 5.5 after 80).
+ * After 80 points (240 minutes) every point gives 5.5 minutes.
  */
 export function minutesForPoints(points: number): number {
   if (!(points > 0)) return 0;
-  if (points <= PASS_GROWTH_STOP_POINTS) return PASS_DOUBLING_POINTS * (2 ** (points / PASS_DOUBLING_POINTS) - 1);
+  if (points <= PASS_GROWTH_STOP_POINTS) return PASS_SCALE_MINUTES * (2 ** (points / PASS_DOUBLING_POINTS) - 1);
   return GROWTH_STOP_MINUTES + TOP_RATE * (points - PASS_GROWTH_STOP_POINTS);
 }
 
 /** The points a pass needs for the given minutes (the inverse of minutesForPoints). */
 export function pointsForMinutes(minutes: number): number {
   if (!(minutes > 0)) return 0;
-  if (minutes <= GROWTH_STOP_MINUTES) return PASS_DOUBLING_POINTS * Math.log2(minutes / PASS_DOUBLING_POINTS + 1);
+  if (minutes <= GROWTH_STOP_MINUTES) return PASS_DOUBLING_POINTS * Math.log2(minutes / PASS_SCALE_MINUTES + 1);
   return PASS_GROWTH_STOP_POINTS + (minutes - GROWTH_STOP_MINUTES) / TOP_RATE;
 }
 
@@ -231,7 +234,7 @@ export const describeSteps = (formula: MovementFormula) => `${formula.stepsPerMi
 export const describeKm = (formula: MovementFormula) =>
   formula.minutesPerKm > 0 ? `1 km = ${formula.minutesPerKm} poäng` : "Sträckan ger inga poäng";
 
-/** The growing curve in one line, e.g. "30 min promenad ger 22 min, 60 min ger 58 min". */
+/** The growing curve in one line, e.g. "30 min promenad ger 45 min, 60 min ger 117 min". */
 export const describeExample = (formula: MovementFormula) =>
   `30 min promenad ger ${exampleWalkMinutes(formula, 30)} min, 60 min ger ${exampleWalkMinutes(formula, 60)} min`;
 

@@ -97,11 +97,11 @@ describe("screen time grows the longer a pass goes on", () => {
 
   it("doubles the worth of a point after 40 points and stops growing at 80", () => {
     expect(minutesForPoints(0)).toBe(0);
-    expect(minutesForPoints(20)).toBeCloseTo(16.57, 2);
-    expect(minutesForPoints(40)).toBe(40);
-    expect(minutesForPoints(80)).toBe(120);
-    // After 80 points every point gives what it gave at 80 (4 × 0.69 minutes).
-    expect(minutesForPoints(100)).toBeCloseTo(120 + 20 * 4 * Math.LN2, 9);
+    expect(minutesForPoints(20)).toBeCloseTo(33.14, 2);
+    expect(minutesForPoints(40)).toBe(80);
+    expect(minutesForPoints(80)).toBe(240);
+    // After 80 points every point gives what it gave at 80 (4 × 1.39 minutes).
+    expect(minutesForPoints(100)).toBeCloseTo(240 + 20 * 8 * Math.LN2, 9);
     expect(passRate(0)).toBe(1);
     expect(passRate(40)).toBe(2);
     expect(passRate(80)).toBe(4);
@@ -109,41 +109,42 @@ describe("screen time grows the longer a pass goes on", () => {
   });
 
   it("gives more per step the longer the walk (10 years, calm pace)", () => {
-    expect(exampleWalkMinutes(ten, 30)).toBe(22);
-    expect(exampleWalkMinutes(ten, 60)).toBe(58);
-    expect(exampleWalkMinutes(ten, 90)).toBe(114);
-    expect(describeExample(ten)).toBe("30 min promenad ger 22 min, 60 min ger 58 min");
+    expect(exampleWalkMinutes(ten, 30)).toBe(45);
+    expect(exampleWalkMinutes(ten, 60)).toBe(117);
+    expect(exampleWalkMinutes(ten, 90)).toBe(229);
+    expect(describeExample(ten)).toBe("30 min promenad ger 45 min, 60 min ger 117 min");
   });
 
   it("counts steps and km as points", () => {
-    // 1 km in 15 minutes, 1 500 steps: 10 points for the steps + 3 for the km = 13 points, 10 minutes.
+    // 1 km in 15 minutes, 1 500 steps: 10 points for the steps + 3 for the km = 13 points, 20 minutes.
     const pass = verifiedPass(1500, 1000, 900);
     expect(pass).toEqual({ steps: 1500, meters: 1000 });
     expect(passPoints(ten, pass)).toBe(13);
-    expect(passMinutes(ten, pass)).toBe(10);
+    expect(passMinutes(ten, pass)).toBe(20);
   });
 
   it("finds the exact whole minutes at the edges", () => {
     // 40 and 80 points at 150 steps a point.
-    expect(passMinutes(ten, { steps: 6000, meters: 0 })).toBe(40);
-    expect(passMinutes(ten, { steps: 5999, meters: 0 })).toBe(39);
-    expect(passMinutes(ten, { steps: 12000, meters: 0 })).toBe(120);
-    // The first minute needs 1.42 points: 214 steps.
-    expect(passMinutes(ten, { steps: 213, meters: 0 })).toBe(0);
-    expect(passMinutes(ten, { steps: 214, meters: 0 })).toBe(1);
-    for (const minutes of [1, 2, 10, 39, 40, 41, 119, 120, 121, 300]) {
+    expect(passMinutes(ten, { steps: 6000, meters: 0 })).toBe(80);
+    expect(passMinutes(ten, { steps: 5999, meters: 0 })).toBe(79);
+    expect(passMinutes(ten, { steps: 12000, meters: 0 })).toBe(240);
+    expect(passMinutes(ten, { steps: 15000, meters: 0 })).toBe(350);
+    // The first minute needs 0.72 points: 108 steps.
+    expect(passMinutes(ten, { steps: 107, meters: 0 })).toBe(0);
+    expect(passMinutes(ten, { steps: 108, meters: 0 })).toBe(1);
+    for (const minutes of [1, 2, 10, 79, 80, 81, 239, 240, 241, 500]) {
       expect(minutesForPoints(pointsForMinutes(minutes))).toBeCloseTo(minutes, 9);
     }
   });
 
   it("shows how far it is to the next minute", () => {
-    expect(nextPassMinute(ten, { steps: 0, meters: 0 })).toEqual({ share: 0, steps: 214 });
-    expect(nextPassMinute(ten, { steps: 213, meters: 0 }).steps).toBe(1);
-    const halfway = nextPassMinute(ten, { steps: 107, meters: 0 });
+    expect(nextPassMinute(ten, { steps: 0, meters: 0 })).toEqual({ share: 0, steps: 108 });
+    expect(nextPassMinute(ten, { steps: 107, meters: 0 }).steps).toBe(1);
+    const halfway = nextPassMinute(ten, { steps: 54, meters: 0 });
     expect(halfway.share).toBeGreaterThan(0.45);
     expect(halfway.share).toBeLessThan(0.55);
-    // At 40 minutes a minute needs about half as many steps as at the start.
-    expect(nextPassMinute(ten, { steps: 6000, meters: 0 }).steps).toBe(108);
+    // After 40 points a minute needs about half as many steps as at the start.
+    expect(nextPassMinute(ten, { steps: 6000, meters: 0 }).steps).toBe(54);
   });
 
   it("gives nothing for shaking the phone on the spot", () => {

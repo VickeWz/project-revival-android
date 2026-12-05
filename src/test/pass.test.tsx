@@ -225,10 +225,10 @@ it('counts steps only as far as the GPS distance allows while the pass stays act
   await startPass();
   const { act } = await import('@testing-library/react');
   // 400 m confirms up to 1 000 steps and adds 0.8 points (2 per km). The points grow into minutes:
-  // 1.4 points give the first minute, 2.8 the second, 5.5 the fourth.
+  // 1.4 points give two minutes, 2.8 four and 5.5 eight.
   act(() => mocks.onGps?.(400, true));
   expect(screen.getByText('Sträcka (GPS)')).toBeInTheDocument();
-  const samples: Array<[number, number]> = [[199, 1], [200, 1], [500, 2], [1000, 4], [3000, 4]];
+  const samples: Array<[number, number]> = [[199, 2], [200, 2], [500, 4], [1000, 8], [3000, 8]];
   for (const [steps, minutes] of samples) {
     act(() => mocks.onData?.({ steps, distance: 110, activeMinutes: 1 }));
     // Thousands are grouped with a space ("3 000").
