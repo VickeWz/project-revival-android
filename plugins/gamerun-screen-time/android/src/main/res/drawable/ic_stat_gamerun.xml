@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- GameRun's mark (the ring with the arrow, src/components/GameRunLogo.tsx) as the small icon of
+     GameRun's notifications. Android draws it in one colour, so only its shape matters. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="216"
+    android:viewportHeight="216">
+    <group
+        android:translateX="-66"
+        android:translateY="-66">
+        <path
+            android:pathData="M173.5 115.5V81A92.5 92.5 0 1 1 110.4 105.9L168.25 163.75"
+            android:fillColor="#00000000"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="22.5"
+            android:strokeLineJoin="miter"
+            android:strokeMiterLimit="10" />
+        <path
+            android:pathData="M183.75 138.25L198.25 193.75L142.75 179.25Z"
+            android:fillColor="#FFFFFFFF"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="4"
+            android:strokeLineJoin="round" />
+    </group>
+</vector>

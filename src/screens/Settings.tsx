@@ -1,11 +1,13 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { GameRunLogo } from "@/components/GameRunLogo";
-import { ChevronRight, Clock, Heart, HelpCircle, LogOut, Shield, Target, User } from "lucide-react";
+import { Clock, Heart, HelpCircle, LogOut, Shield, Target, User } from "lucide-react";
 import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
 import { AppScreen } from "@/components/layout/AppScreen";
 import { ThemeChoice } from "@/components/ThemeChoice";
 import { ActivityGoalModal } from "@/components/settings/ActivityGoalModal";
+import { NotificationSettings } from "@/components/settings/NotificationSettings";
+import { Group, Row } from "@/components/settings/SettingsList";
 import { useAuth } from "@/hooks/useAuth";
 import { useActivityGoal } from "@/hooks/useActivityGoal";
 import { useMovementFormula } from "@/hooks/useMovementFormula";
@@ -91,6 +93,8 @@ export default function Settings() {
         </Group>
       )}
 
+      {isChild && <NotificationSettings profileId={profile?.id} />}
+
       <ThemeChoice />
 
       <Group title="Support">
@@ -120,49 +124,5 @@ export default function Settings() {
         />
       )}
     </AppScreen>
-  );
-}
-
-function Group({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="space-y-2.5">
-      <h2 className="ml-1 text-xs font-extrabold uppercase tracking-wider text-muted-foreground">{title}</h2>
-      <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">{children}</ul>
-    </section>
-  );
-}
-
-interface RowProps {
-  icon: ReactNode;
-  title: string;
-  description?: string;
-  action?: ReactNode;
-  onClick?: () => void;
-}
-
-function Row({ icon, title, description, action, onClick }: RowProps) {
-  const content = (
-    <>
-      <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-muted text-primary">
-        {icon}
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block font-semibold text-foreground">{title}</span>
-        {description && <span className="block text-sm text-muted-foreground">{description}</span>}
-      </span>
-      {action ?? (onClick && <ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden="true" />)}
-    </>
-  );
-  const className = "flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left";
-  return (
-    <li>
-      {onClick ? (
-        <button type="button" onClick={onClick} className={`${className} transition-colors hover:bg-muted/50`}>
-          {content}
-        </button>
-      ) : (
-        <div className={className}>{content}</div>
-      )}
-    </li>
   );
 }

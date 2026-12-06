@@ -8,6 +8,7 @@
         "@capacitor/android": "^8.0.1",
         "@capacitor/core": "^8",
         "@capacitor/ios": "^8.0.1",
+        "@capacitor/local-notifications": "^8.3.1",
         "@capgo/capacitor-health": "8.11.14",
         "@gamerun/capacitor-motion": "file:./plugins/gamerun-motion",
         "@gamerun/capacitor-screen-time": "file:./plugins/gamerun-screen-time",
@@ -149,6 +150,8 @@
     "@capacitor/core": ["@capacitor/core@8.6.0", "", { "dependencies": { "tslib": "^2.1.0" } }, "sha512-9F2zzuGYTJu+wqmQSEmqnFBfGrhC/njjMCfmxbvg9mq8xJT4wNh5pxbMFZxvW/yDhYJWPEBFQxeqzfo1gKrvxg=="],
 
     "@capacitor/ios": ["@capacitor/ios@8.6.0", "", { "peerDependencies": { "@capacitor/core": "^8.6.0" } }, "sha512-Y2PE4zoBqMrSTWoVMJmX2byBznjn6egmATzoEUJiGVbVubkNpAvkF/tl0SBKDyP67ngyedTx1tQq5IGYIhby1A=="],
+
+    "@capacitor/local-notifications": ["@capacitor/local-notifications@8.3.1", "", { "peerDependencies": { "@capacitor/core": ">=8.0.0" } }, "sha512-F7zu/+p/mIR958YP4axOkeI5hBKRaXDyYjbNPrAil2wWfd7OxScPSTvP9t85NpQ0eULVRu0/sntoxOg6ck477A=="],
 
     "@capgo/capacitor-health": ["@capgo/capacitor-health@8.11.14", "", { "peerDependencies": { "@capacitor/core": ">=8.0.0" } }, "sha512-97bDKfnYidLtul78uI93B7XgZSA2OJrDXeRw3jqw3eUU08znoIhtfDX6nNxKlugiI3NnsysW1nfd7o8cbb6pvw=="],
 

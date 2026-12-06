@@ -11,6 +11,7 @@ import { AlertTriangle, Brain, Footprints, Play, Square, Trophy } from "lucide-r
 import { useNavigate, useSearchParams } from "@/lib/router-compat";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
+import { markMovedToday } from "@/lib/notifications";
 import { healthKitService } from "@/services/healthKit";
 import { startPassDistance, stopPassDistance, watchPassData, watchPassDistance, type PassGpsStatus } from "@/services/passTracking";
 import { supabase } from "@/integrations/supabase/client";
@@ -301,6 +302,8 @@ export default function Pass() {
         activeMinutes: finalData.activeMinutes,
         gpsMeters,
       });
+      // A finished pass: no reminder to move today.
+      if (profile?.id) markMovedToday(profile.id);
 
       setResult({
         minutes: saved.earnedMinutes + saved.challengeMinutes,

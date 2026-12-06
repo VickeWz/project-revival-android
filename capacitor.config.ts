@@ -12,6 +12,8 @@ const config: CapacitorConfig = {
   plugins: {
     // Android: draw edge to edge with light status and navigation bar icons on the dark app.
     SystemBars: { style: "DARK", initialViewportFitValueHint: "cover" },
+    // Android: GameRun's mark as the notifications' small icon (in plugins/gamerun-screen-time/android).
+    LocalNotifications: { smallIcon: "ic_stat_gamerun" },
   },
 };
 

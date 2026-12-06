@@ -2,6 +2,7 @@ import type React from 'react';
 import { useState, useEffect, createContext, useContext, ReactNode } from 'react';
 import { User, Session } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
+import { clearNotifications } from '@/services/localNotifications';
 
 interface Profile {
   id: string;
@@ -128,6 +129,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
 
   const signOut = async () => {
+    // The phone keeps scheduled notifications after sign-out unless GameRun removes them.
+    await clearNotifications();
     await supabase.auth.signOut();
     setUser(null);
     setSession(null);

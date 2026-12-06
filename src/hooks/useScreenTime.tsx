@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 import { useDeviceRules, type LimitInfo } from "@/hooks/useDeviceRules";
+import { askForNotificationsOnce, useLocalNotifications } from "@/hooks/useLocalNotifications";
 import { supabase } from "@/integrations/supabase/client";
 import { shareInstalledAppsOnce } from "@/lib/child-apps";
 import { claimDailyScreenTimeOnce, type DailyClaim } from "@/lib/daily-screen-time";
@@ -96,6 +97,8 @@ export function ScreenTimeProvider({ children }: { children: ReactNode }) {
   // The countdown moves every second, computed from the absolute end time (the 3-second poll below
   // only reads the lock's status).
   useSecondTicker(status?.expiresAt ?? 0, setNow);
+  // Notifications on the phone: before the unlock ends, before minutes run out, and a reminder to move.
+  useLocalNotifications(profileId, status, budget);
 
   useEffect(() => {
     if (!profileId) return;
@@ -227,6 +230,7 @@ export function ScreenTimeProvider({ children }: { children: ReactNode }) {
     pending.current = null;
     setPendingMinutes(null);
     setNow(Date.now());
+    void askForNotificationsOnce(profileId);
   });
 
   const endUnlock = () => perform(async () => {
