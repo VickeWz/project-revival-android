@@ -63,7 +63,7 @@ export function ScreenTimeControl() {
             </Button>
             <p className="text-xs text-muted-foreground">
               {android
-                ? `Steg ${status?.accessibilityEnabled ? 2 : 1} av 2. Gör det tillsammans med en förälder: GameRun öppnar rätt ställe i Inställningar.`
+                ? `Steg ${status?.accessibilityEnabled ? 2 : 1} av 3. Gör det tillsammans med en förälder: GameRun öppnar rätt ställe i Inställningar.`
                 : 'Första gången behöver en förälder godkänna Skärmtid på den här telefonen.'}
             </p>
           </div>
@@ -135,6 +135,18 @@ export function ScreenTimeControl() {
                 : `${status.selectionCount} valda appar${android ? '' : ' och kategorier'} är spärrade utanför tiden.`}
               {untilDowntime <= MAX_ACTIVATION && ` Skärmfri tid börjar ${formatClock(nextDowntime)}.`}
               {!!status.lockEndsAt && ` Skärmfri tid pågår till ${formatClock(status.lockEndsAt)}, sedan är alla appar öppna.`}
+            </p>
+          </div>
+        )}
+
+        {/* Android's last step: until it is on, GameRun can be uninstalled. Older builds do not report it. */}
+        {available && android && status?.authorized && status.uninstallProtected === false && (
+          <div className="space-y-2 rounded-2xl border border-dashed border-border p-4">
+            <Button variant="outline" className="h-12 w-full bg-card" disabled={busy} onClick={() => void authorize()}>
+              <ShieldCheck className="h-4 w-4" />Skydda GameRun
+            </Button>
+            <p className="text-xs text-muted-foreground">
+              Steg 3 av 3. Gör det tillsammans med en förälder: då kan GameRun inte tas bort från telefonen utan förälderns kod.
             </p>
           </div>
         )}

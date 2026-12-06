@@ -214,4 +214,46 @@ public class LockRulesTest {
         assertEquals(false, new LockRules.Downtime(new HashSet<>(Arrays.asList(0)), 60, 120).isValid());
         assertEquals(false, new LockRules.Downtime(ALL_DAYS, 60, 60).isValid());
     }
+
+    @Test
+    public void protectedScreensAreTheOnesThatTurnTheLockOffOrRemoveGameRun() {
+        String settings = "com.android.settings";
+        // Uninstall dialogs, for any app.
+        assertEquals(true, LockRules.isProtectedScreen("com.google.android.packageinstaller", "com.android.packageinstaller.UninstallerActivity", null, "GameRun", null));
+        assertEquals(false, LockRules.isProtectedScreen("com.google.android.packageinstaller", "com.android.packageinstaller.PackageInstallerActivity", null, "GameRun", null));
+        // The device admin screen, where uninstall protection is turned off.
+        assertEquals(true, LockRules.isProtectedScreen(settings, "com.android.settings.applications.specialaccess.deviceadmin.DeviceAdminAdd", "", "GameRun", null));
+        // The lock's page under Accessibility and the "turn off?" dialog name it.
+        assertEquals(true, LockRules.isProtectedScreen(settings, "com.android.settings.SubSettings", "GameRun skärmtidslås", "GameRun", null));
+        assertEquals(true, LockRules.isProtectedScreen(settings, "android.app.AlertDialog", "Vill du stänga av GameRun Skärmtidslås?", "GameRun", null));
+        // GameRun's own app page, when the phone titles it with the app's name.
+        assertEquals(true, LockRules.isProtectedScreen(settings, "com.android.settings.applications.InstalledAppDetailsTop", " GameRun ", "GameRun", null));
+        // The rest of Settings is an ordinary app.
+        assertEquals(false, LockRules.isProtectedScreen(settings, "com.android.settings.Settings", "Inställningar", "GameRun", null));
+        assertEquals(false, LockRules.isProtectedScreen(settings, "com.android.settings.SubSettings", "Tillgänglighet", "GameRun", null));
+        assertEquals(false, LockRules.isProtectedScreen(settings, "com.android.settings.SubSettings", "GameRun Kids", "GameRun", null));
+        assertEquals(false, LockRules.isProtectedScreen(settings, "com.android.settings.SubSettings", null, "", null));
+        // The lock's name as the phone shows it, when it differs.
+        assertEquals(true, LockRules.isProtectedScreen(settings, "com.android.settings.SubSettings", "GameRun lock", "GameRun", "GameRun lock"));
+        assertEquals(false, LockRules.isProtectedScreen(settings, "com.android.settings.SubSettings", "GameRun skärmtidslås", "GameRun", "GameRun lock"));
+        // Other apps never are, whatever they show.
+        assertEquals(false, LockRules.isProtectedScreen("com.example.notes", "com.example.notes.Main", "GameRun skärmtidslås", "GameRun", null));
+        assertEquals(false, LockRules.isProtectedScreen(null, null, null, null, null));
+    }
+
+    @Test
+    public void onlyAParentsPassOpensTheProtectedScreens() {
+        String adminScreen = "com.android.settings.applications.specialaccess.deviceadmin.DeviceAdminAdd";
+        // A parent's pass (behind the parent code) opens everything.
+        assertEquals(true, LockRules.passOpens(LockRules.PASS_PARENT, "com.android.settings.SubSettings", true));
+        // A setup step opens Settings, but not the screens that turn the lock off.
+        assertEquals(true, LockRules.passOpens(LockRules.PASS_SETUP, "com.android.settings.SubSettings", false));
+        assertEquals(false, LockRules.passOpens(LockRules.PASS_SETUP, "com.android.settings.SubSettings", true));
+        assertEquals(false, LockRules.passOpens(LockRules.PASS_SETUP, adminScreen, true));
+        // The protection step opens its own device admin screen too.
+        assertEquals(true, LockRules.passOpens(LockRules.PASS_ADMIN, adminScreen, true));
+        assertEquals(false, LockRules.passOpens(LockRules.PASS_ADMIN, "com.android.settings.SubSettings", true));
+        // No pass: the lock decides.
+        assertEquals(false, LockRules.passOpens(LockRules.PASS_NONE, "com.android.settings.SubSettings", false));
+    }
 }

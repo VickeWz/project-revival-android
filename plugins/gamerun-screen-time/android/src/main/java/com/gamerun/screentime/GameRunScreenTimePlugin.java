@@ -2,6 +2,7 @@ package com.gamerun.screentime;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.admin.DevicePolicyManager;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.ResolveInfo;
@@ -53,6 +54,11 @@ public class GameRunScreenTimePlugin extends Plugin {
         return serviceOn() && usageOn();
     }
 
+    /** The last step: GameRun cannot be uninstalled without a parent (GameRunAdminReceiver). */
+    private boolean uninstallProtected() {
+        return GameRunAdminReceiver.isActive(getContext());
+    }
+
     private JSObject payload() {
         long now = System.currentTimeMillis();
         LockRules.Snapshot rules = state.snapshot();
@@ -80,6 +86,7 @@ public class GameRunScreenTimePlugin extends Plugin {
         p.put("authorized", service && usage);
         p.put("accessibilityEnabled", service);
         p.put("usageAccess", usage);
+        p.put("uninstallProtected", uninstallProtected());
         p.put("selectionCount", rules.blocked.size());
         p.put("blockedCount", rules.blocked.size());
         p.put("lockMode", rules.mode);
@@ -137,12 +144,14 @@ public class GameRunScreenTimePlugin extends Plugin {
     // MARK: - Turning the lock on
 
     /**
-     * Opens the next switch a parent has to turn on (Accessibility, then Usage access) after
-     * explaining why. Resolves when the child returns to GameRun.
+     * Opens the next switch a parent has to turn on (Accessibility, then Usage access, then GameRun's
+     * uninstall protection) after explaining why. Resolves when the child returns to GameRun.
      */
     @PluginMethod
     public void authorize(final PluginCall call) {
-        if (authorized()) {
+        final boolean service = serviceOn();
+        final boolean usage = usageOn();
+        if (service && usage && uninstallProtected()) {
             call.resolve(payload());
             return;
         }
@@ -151,26 +160,53 @@ public class GameRunScreenTimePlugin extends Plugin {
             call.reject("Inställningar är redan öppna.");
             return;
         }
-        final boolean service = serviceOn();
-        final String title = service ? "Steg 2 av 2: Användningsåtkomst" : "Steg 1 av 2: Tillgänglighet";
-        final String message = service
-            ? "Slå på GameRun under Användningsåtkomst. Det behövs för att räkna hur länge appar med appgräns har använts i dag."
-            : "Slå på \"GameRun skärmtidslås\" under Tillgänglighet (ibland under Installerade appar eller Hämtade appar). "
+        final String title;
+        final String message;
+        final String button;
+        final Intent intent;
+        // The child can start these steps without the parent code, so only step 1 (the lock is still off)
+        // opens all of Settings; steps 2 and 3 leave the screens that turn the lock off locked.
+        final int pass;
+        if (!service) {
+            pass = LockRules.PASS_PARENT;
+            title = "Steg 1 av 3: Tillgänglighet";
+            message = "Slå på \"GameRun skärmtidslås\" under Tillgänglighet (ibland under Installerade appar eller Hämtade appar). "
                 + "GameRun ser bara vilken app som är öppen, aldrig vad som står på skärmen, och låser appar när det inte finns tid kvar. "
                 + "Gör det tillsammans med en förälder.";
-        final String action = service ? Settings.ACTION_USAGE_ACCESS_SETTINGS : Settings.ACTION_ACCESSIBILITY_SETTINGS;
+            button = "Öppna Inställningar";
+            intent = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
+        } else if (!usage) {
+            pass = LockRules.PASS_SETUP;
+            title = "Steg 2 av 3: Användningsåtkomst";
+            message = "Slå på GameRun under Användningsåtkomst. Det behövs för att räkna hur länge appar med appgräns har använts i dag.";
+            button = "Öppna Inställningar";
+            intent = new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS);
+            // Opens GameRun's own switch where the phone supports it.
+            intent.setData(Uri.parse("package:" + getContext().getPackageName()));
+            if (intent.resolveActivity(getContext().getPackageManager()) == null) intent.setData(null);
+        } else {
+            pass = LockRules.PASS_ADMIN;
+            title = "Steg 3 av 3: Skydda GameRun";
+            message = "Tryck på Aktivera på nästa sida. Då kan GameRun inte tas bort från telefonen utan en förälder. "
+                + "GameRun får inga andra rättigheter.";
+            button = "Fortsätt";
+            intent = new Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN);
+            intent.putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, GameRunAdminReceiver.component(getContext()));
+            intent.putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                "GameRun kan då inte tas bort utan en förälder. En förälder stänger av skyddet via telefonens inställningar i GameRun.");
+        }
         activity.runOnUiThread(() -> new AlertDialog.Builder(activity, AppPicker.dialogTheme(activity))
             .setTitle(title)
             .setMessage(message)
             .setCancelable(false)
             .setNegativeButton("Avbryt", (dialog, which) -> execute(() -> call.resolve(payload())))
-            .setPositiveButton("Öppna Inställningar", (dialog, which) -> openSettings(call, action, true))
+            .setPositiveButton(button, (dialog, which) -> openSettings(call, intent, pass, false))
             .show());
     }
 
     /**
-     * Opens Android's Settings for a parent (after the parent code in GameRun). Settings are
-     * otherwise locked, because they could turn the lock off.
+     * Opens Android's Settings for a parent (after the parent code in GameRun). The screens that turn the
+     * lock off or remove GameRun are otherwise locked; for 10 minutes the parent can also uninstall apps.
      */
     @PluginMethod
     public void openSettings(PluginCall call) {
@@ -178,24 +214,22 @@ public class GameRunScreenTimePlugin extends Plugin {
             call.reject("Inställningar är redan öppna.");
             return;
         }
-        openSettings(call, Settings.ACTION_SETTINGS, false);
+        openSettings(call, new Intent(Settings.ACTION_SETTINGS), LockRules.PASS_PARENT, true);
     }
 
-    private void openSettings(final PluginCall call, String action, boolean forThisApp) {
+    /**
+     * Opens a Settings screen with a 10-minute pass past the lock (LockRules.PASS_*), ended when GameRun is
+     * back in front. `withUninstall`: the parent may also uninstall apps (Settings behind the parent code).
+     */
+    private void openSettings(final PluginCall call, final Intent intent, int pass, boolean withUninstall) {
         final Activity activity = getActivity();
-        final Intent intent = new Intent(action);
-        if (forThisApp && Settings.ACTION_USAGE_ACCESS_SETTINGS.equals(action)) {
-            // Opens GameRun's own switch where the phone supports it.
-            intent.setData(Uri.parse("package:" + getContext().getPackageName()));
-            if (intent.resolveActivity(getContext().getPackageManager()) == null) intent.setData(null);
-        }
-        Set<String> packages = new HashSet<>();
-        packages.add("com.android.settings");
+        Set<String> packages = new HashSet<>(LockRules.SETTINGS_APPS);
+        if (withUninstall) packages.addAll(LockRules.INSTALLER_APPS);
         List<ResolveInfo> handlers = getContext().getPackageManager().queryIntentActivities(intent, 0);
         for (ResolveInfo info : handlers) {
             if (info.activityInfo != null) packages.add(info.activityInfo.packageName);
         }
-        state.allowTemporarily(packages, System.currentTimeMillis() + SETTINGS_PASS_MS);
+        state.allowTemporarily(packages, System.currentTimeMillis() + SETTINGS_PASS_MS, pass);
         waitingForSettings = call;
         activity.runOnUiThread(() -> {
             try {

@@ -21,10 +21,14 @@ export interface ScreenTimeStatus extends LockStatus {
   /** The JSON last sent with setDowntime / setLimits, to skip unchanged rules. */
   downtimeJson?: string;
   limitsJson?: string;
-  /** Android only: the lock is turned on in two places in Settings. */
+  /**
+   * Android only: the lock is turned on in two places in Settings (accessibilityEnabled and usageAccess give
+   * `authorized`); uninstallProtected is the last step, which keeps GameRun from being uninstalled.
+   */
   platform?: 'android';
   accessibilityEnabled?: boolean;
   usageAccess?: boolean;
+  uninstallProtected?: boolean;
   /** Android only: the app the lock last sent the child away from (its name), why, and when (ms). */
   blockedApp?: string;
   blockedReason?: 'locked' | 'downtime' | 'limit' | 'blocked' | 'settings' | '';

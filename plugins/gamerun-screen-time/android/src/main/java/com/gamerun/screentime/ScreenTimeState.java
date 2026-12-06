@@ -130,17 +130,27 @@ final class ScreenTimeState {
 
     // MARK: - Settings passes
 
-    /** Lets GameRun open a system settings screen that is otherwise locked, until `until` or GameRun returns. */
-    void allowTemporarily(Set<String> packages, long until) {
-        prefs.edit().putStringSet("passPackages", new HashSet<>(packages)).putLong("passUntil", until).commit();
+    /**
+     * Lets GameRun open a system settings screen that is otherwise locked, until `until` or GameRun returns.
+     * kind: LockRules.PASS_PARENT, PASS_SETUP or PASS_ADMIN (see LockRules.passOpens).
+     */
+    void allowTemporarily(Set<String> packages, long until, int kind) {
+        prefs.edit()
+            .putStringSet("passPackages", new HashSet<>(packages))
+            .putLong("passUntil", until)
+            .putInt("passKind", kind)
+            .commit();
     }
 
     void endTemporaryAccess() {
-        prefs.edit().remove("passPackages").remove("passUntil").commit();
+        prefs.edit().remove("passPackages").remove("passUntil").remove("passKind").commit();
     }
 
-    boolean temporarilyAllowed(String pkg, long now) {
-        return prefs.getLong("passUntil", 0) > now && prefs.getStringSet("passPackages", Collections.<String>emptySet()).contains(pkg);
+    /** The kind of pass that covers `pkg` now, LockRules.PASS_NONE when none does. */
+    int pass(String pkg, long now) {
+        if (prefs.getLong("passUntil", 0) <= now) return LockRules.PASS_NONE;
+        if (!prefs.getStringSet("passPackages", Collections.<String>emptySet()).contains(pkg)) return LockRules.PASS_NONE;
+        return prefs.getInt("passKind", LockRules.PASS_PARENT);
     }
 
     // MARK: - Last locked app (shown on GameRun's lock screen)

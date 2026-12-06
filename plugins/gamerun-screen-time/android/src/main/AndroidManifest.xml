@@ -35,5 +35,20 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/gamerun_blocker_service" />
         </service>
+
+        <!-- Uninstall protection, turned on as the last step with a parent. Uses no device admin policies. -->
+        <receiver
+            android:name="com.gamerun.screentime.GameRunAdminReceiver"
+            android:description="@string/gamerun_admin_description"
+            android:exported="true"
+            android:label="@string/gamerun_admin_label"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <meta-data
+                android:name="android.app.device_admin"
+                android:resource="@xml/gamerun_device_admin" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

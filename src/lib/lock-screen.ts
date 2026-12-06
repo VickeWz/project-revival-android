@@ -6,7 +6,8 @@ export type RequestChoice = (typeof REQUEST_CHOICES)[number];
 
 /**
  * Why the lock sent the child to GameRun (Android reports it; otherwise "locked"). "blocked": the app is
- * in a parent's "Aldrig öppna"; "settings": an uninstall dialog (Settings itself is an ordinary app).
+ * in a parent's "Aldrig öppna"; "settings": a screen that would turn the lock off or remove GameRun (an
+ * uninstall dialog, the lock's page in Settings, the device admin screen); the rest of Settings is an ordinary app.
  */
 export type LockReason = "locked" | "downtime" | "limit" | "blocked" | "settings";
 
@@ -56,7 +57,11 @@ export function lockMessage({ app, reason, balance, downtime, downtimeUntil = nu
   downtimeUntil?: string | null;
 }): LockMessage {
   if (reason === "settings") {
-    return { reason, title: "Avinstallation är spärrad", text: "En förälder kan öppna Inställningar i GameRun med sin kod." };
+    return {
+      reason,
+      title: "Spärrat av skärmtidslåset",
+      text: "Bara en förälder kan stänga av skärmtidslåset eller ta bort appar. En förälder kan öppna telefonens inställningar i GameRun med sin kod.",
+    };
   }
   if (reason === "blocked") {
     return {

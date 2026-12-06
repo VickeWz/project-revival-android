@@ -150,6 +150,61 @@ final class LockRules {
         return locked ? new Verdict(Verdict.LOCKED, 0) : Verdict.ALLOW;
     }
 
+    /** Android's Settings. An ordinary app for the lock, except for the screens in isProtectedScreen. */
+    static final Set<String> SETTINGS_APPS = new HashSet<>(java.util.Arrays.asList("com.android.settings"));
+    static final Set<String> INSTALLER_APPS = new HashSet<>(java.util.Arrays.asList(
+        "com.android.packageinstaller",
+        "com.google.android.packageinstaller"
+    ));
+    /** The lock's name under Settings → Accessibility (gamerun_blocker_label), when the phone cannot say. */
+    static final String LOCK_LABEL = "GameRun skärmtidslås";
+
+    /**
+     * Screens that would turn the lock off or remove GameRun, locked at every hour (also outside skärmfri
+     * tid and during an unlock) unless GameRun opened Settings itself (behind the parent code):
+     * - an uninstall dialog (any app);
+     * - Settings' device admin screen (DeviceAdminAdd), where GameRun's uninstall protection is turned off;
+     * - a Settings window that names the lock (its page under Accessibility and the "turn off?" dialog);
+     * - a Settings window titled with GameRun's name (its app page on phones that title it so: force stop,
+     *   clear data, uninstall).
+     * `title` is the text Android sends with the window (its title, or a dialog's text), never screen content.
+     * `appLabel` is GameRun's name and `lockLabel` the lock's name in Settings (null: LOCK_LABEL).
+     */
+    static boolean isProtectedScreen(String pkg, String cls, String title, String appLabel, String lockLabel) {
+        if (pkg == null) return false;
+        String className = cls == null ? "" : cls;
+        if (INSTALLER_APPS.contains(pkg)) return className.contains("Uninstall");
+        if (!SETTINGS_APPS.contains(pkg)) return false;
+        if (className.contains("DeviceAdminAdd")) return true;
+        String text = lower(title);
+        if (text.isEmpty()) return false;
+        String lock = lower(lockLabel);
+        if (text.contains(lock.isEmpty() ? lower(LOCK_LABEL) : lock)) return true;
+        String app = lower(appLabel);
+        return !app.isEmpty() && text.equals(app);
+    }
+
+    /** No pass from GameRun covers the app. */
+    static final int PASS_NONE = 0;
+    /** A parent opened Settings with the parent code (or the lock is being turned on): everything is open. */
+    static final int PASS_PARENT = 1;
+    /** A setup step the child can start without the code: Settings is open, the protected screens are not. */
+    static final int PASS_SETUP = 2;
+    /** The setup step that turns GameRun's uninstall protection on: also its device admin screen. */
+    static final int PASS_ADMIN = 3;
+
+    /** Whether a Settings pass of kind `pass` opens the screen, whatever the lock says. */
+    static boolean passOpens(int pass, String cls, boolean protectedScreen) {
+        if (pass == PASS_PARENT) return true;
+        if (pass != PASS_SETUP && pass != PASS_ADMIN) return false;
+        if (!protectedScreen) return true;
+        return pass == PASS_ADMIN && cls != null && cls.contains("DeviceAdminAdd");
+    }
+
+    private static String lower(String text) {
+        return text == null ? "" : text.trim().toLowerCase(java.util.Locale.ROOT);
+    }
+
     /** Time left (ms) before the first of `pkg`'s limits is used up, or -1 when it has no limit left. */
     static long limitTimeLeft(Snapshot s, String pkg, Usage usage) {
         long left = -1;

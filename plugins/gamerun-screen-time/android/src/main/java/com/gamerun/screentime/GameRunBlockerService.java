@@ -52,16 +52,12 @@ public class GameRunBlockerService extends AccessibilityService {
         "com.android.healthconnect.controller",
         "com.google.android.healthconnect.controller"
     ));
-    /**
+    /*
      * Settings is an ordinary app for the lock (locked in skärmfri tid unless unlocked, open outside it, and
      * a parent can put it in "Alltid öppna" or "Aldrig öppna"); it is only kept off the list of home screens.
-     * Uninstall dialogs stay locked unless GameRun opens them, so GameRun cannot be removed.
+     * The screens that would turn the lock off or remove GameRun (LockRules.isProtectedScreen) stay locked
+     * at every hour unless GameRun opened Settings itself, behind the parent code.
      */
-    private static final Set<String> SETTINGS_APPS = new HashSet<>(Arrays.asList("com.android.settings"));
-    private static final Set<String> INSTALLER_APPS = new HashSet<>(Arrays.asList(
-        "com.android.packageinstaller",
-        "com.google.android.packageinstaller"
-    ));
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable recheck = this::evaluate;
@@ -69,6 +65,10 @@ public class GameRunBlockerService extends AccessibilityService {
     private ScreenTimeState state;
     private String foreground;
     private String foregroundClass = "";
+    /** The window's title (or a dialog's text) as Android sends it with the event; never screen content. */
+    private String foregroundTitle = "";
+    private String appLabel;
+    private String lockLabel;
     private Set<String> exempt;
     private long exemptAt;
     private String lastSent;
@@ -124,11 +124,30 @@ public class GameRunBlockerService extends AccessibilityService {
         if (event == null || event.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
         CharSequence pkg = event.getPackageName();
         CharSequence cls = event.getClassName();
-        // Only activities count: dialogs, keyboards and toasts do not change which app is in front.
-        if (pkg == null || cls == null || !isActivity(pkg.toString(), cls.toString())) return;
-        foreground = pkg.toString();
-        foregroundClass = cls.toString();
+        if (pkg == null || cls == null) return;
+        String name = pkg.toString();
+        String className = cls.toString();
+        String title = windowText(event);
+        // Only activities change which app is in front: dialogs, keyboards and toasts do not. A dialog or
+        // page inside Settings that would turn the lock off counts too, since it opens no new activity.
+        boolean activity = isActivity(name, className);
+        if (!activity && !LockRules.isProtectedScreen(name, className, title, appLabel(), lockLabel())) return;
+        foreground = name;
+        foregroundClass = className;
+        foregroundTitle = title;
         evaluate();
+    }
+
+    /** The text Android sends with a window change: the window's title, or a dialog's title and message. */
+    private static String windowText(AccessibilityEvent event) {
+        StringBuilder text = new StringBuilder();
+        for (CharSequence part : event.getText()) {
+            if (part == null || part.length() == 0) continue;
+            if (text.length() > 0) text.append(' ');
+            text.append(part);
+        }
+        if (text.length() == 0 && event.getContentDescription() != null) text.append(event.getContentDescription());
+        return text.toString();
     }
 
     @Override
@@ -169,9 +188,11 @@ public class GameRunBlockerService extends AccessibilityService {
         long next = LockRules.nextChange(rules, now, FALLBACK_CHECK_MS);
         boolean sent = false;
         if (pkg != null && !isExempt(pkg, now)) {
-            // A screen GameRun opened itself (turning on the lock, or Settings behind the parent code) stays open.
-            LockRules.Verdict verdict = state.temporarilyAllowed(pkg, now) ? LockRules.Verdict.ALLOW
-                : isProtected(pkg, foregroundClass) ? new LockRules.Verdict(PROTECTED, 0)
+            // A screen GameRun opened itself (Settings behind the parent code, or a step that turns the lock on)
+            // stays open; the screens that turn the lock off or remove GameRun only for a parent.
+            boolean protectedScreen = LockRules.isProtectedScreen(pkg, foregroundClass, foregroundTitle, appLabel(), lockLabel());
+            LockRules.Verdict verdict = LockRules.passOpens(state.pass(pkg, now), foregroundClass, protectedScreen) ? LockRules.Verdict.ALLOW
+                : protectedScreen ? new LockRules.Verdict(PROTECTED, 0)
                 : LockRules.decide(rules, pkg, now, usage);
             if (verdict.kind != LockRules.Verdict.OPEN) {
                 sendToGameRun(pkg, verdict);
@@ -216,8 +237,26 @@ public class GameRunBlockerService extends AccessibilityService {
         return exempt.contains(pkg);
     }
 
-    private static boolean isProtected(String pkg, String cls) {
-        return INSTALLER_APPS.contains(pkg) && cls.contains("Uninstall");
+    /** GameRun's name, as Settings titles its app page on some phones. */
+    private String appLabel() {
+        if (appLabel == null) appLabel = label(getPackageName());
+        return appLabel;
+    }
+
+    /** The lock's name under Settings → Accessibility, as this phone shows it. */
+    private String lockLabel() {
+        if (lockLabel == null) {
+            CharSequence name = null;
+            try {
+                if (getServiceInfo() != null && getServiceInfo().getResolveInfo() != null) {
+                    name = getServiceInfo().getResolveInfo().loadLabel(getPackageManager());
+                }
+            } catch (RuntimeException ignored) {
+                // The default name below.
+            }
+            lockLabel = name == null || name.length() == 0 ? LockRules.LOCK_LABEL : name.toString();
+        }
+        return lockLabel;
     }
 
     /** Home screens, the default phone app and keyboards, plus the fixed system list. */
@@ -226,7 +265,7 @@ public class GameRunBlockerService extends AccessibilityService {
         PackageManager pm = getPackageManager();
         Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
         for (ResolveInfo info : pm.queryIntentActivities(home, 0)) {
-            if (info.activityInfo != null && !SETTINGS_APPS.contains(info.activityInfo.packageName)) apps.add(info.activityInfo.packageName);
+            if (info.activityInfo != null && !LockRules.SETTINGS_APPS.contains(info.activityInfo.packageName)) apps.add(info.activityInfo.packageName);
         }
         TelecomManager telecom = (TelecomManager) getSystemService(Context.TELECOM_SERVICE);
         if (telecom != null && telecom.getDefaultDialerPackage() != null) apps.add(telecom.getDefaultDialerPackage());
@@ -279,7 +318,7 @@ public class GameRunBlockerService extends AccessibilityService {
         handler.postDelayed(() -> {
             if (pkg.equals(foreground)) performGlobalAction(GLOBAL_ACTION_HOME);
         }, 700);
-        Toast.makeText(this, message(app, verdict), Toast.LENGTH_LONG).show();
+        Toast.makeText(this, message(pkg, app, verdict), Toast.LENGTH_LONG).show();
     }
 
     private static String reason(LockRules.Verdict verdict) {
@@ -297,7 +336,7 @@ public class GameRunBlockerService extends AccessibilityService {
         }
     }
 
-    private String message(String app, LockRules.Verdict verdict) {
+    private String message(String pkg, String app, LockRules.Verdict verdict) {
         switch (verdict.kind) {
             case LockRules.Verdict.DOWNTIME:
                 return "Skärmfri tid till " + clock(verdict.until) + ".";
@@ -306,7 +345,9 @@ public class GameRunBlockerService extends AccessibilityService {
             case LockRules.Verdict.BLOCKED:
                 return app + " är spärrad av en förälder.";
             case PROTECTED:
-                return "Att avinstallera appar är spärrat. En förälder kan öppna Inställningar i GameRun.";
+                return LockRules.INSTALLER_APPS.contains(pkg)
+                    ? "Att avinstallera appar är spärrat. En förälder kan öppna telefonens inställningar i GameRun."
+                    : "Bara en förälder kan stänga av skärmtidslåset eller ta bort GameRun. En förälder kan öppna telefonens inställningar i GameRun.";
             default:
                 return app + " är låst. Lås upp med tid du har tjänat i GameRun.";
         }

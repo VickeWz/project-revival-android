@@ -138,7 +138,7 @@ export function LockSettingsDrawer({ status, busy, error, open, onOpenChange, on
                     <Choice
                       icon={<Settings className="h-5 w-5 text-muted-foreground" />}
                       title="Telefonens inställningar"
-                      text="Låsta så att låset inte kan stängas av. Öppna dem här, till exempel för wifi eller Bluetooth."
+                      text="Sidorna som stänger av låset eller tar bort appar är alltid spärrade. Öppna inställningarna här, till exempel för wifi eller Bluetooth."
                       value="Öppna"
                       disabled={busy}
                       onClick={onOpenSettings}

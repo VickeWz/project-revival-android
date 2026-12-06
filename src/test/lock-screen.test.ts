@@ -46,7 +46,10 @@ describe("lock screen", () => {
       reason: "downtime",
       text: "Telefonen vilar till 07:00. Då kan du använda din skärmtid igen.",
     });
-    expect(lockMessage({ app: "Inställningar", reason: "settings", balance: 20, downtime: true }).reason).toBe("settings");
+    expect(lockMessage({ app: "Inställningar", reason: "settings", balance: 20, downtime: true })).toMatchObject({
+      reason: "settings",
+      title: "Spärrat av skärmtidslåset",
+    });
     expect(lockMessage({ app: "TikTok", reason: "blocked", balance: 20, downtime: false })).toMatchObject({ reason: "blocked", title: "TikTok är spärrad" });
     expect(recentlyBlocked({ blockedApp: "TikTok", blockedReason: "blocked", blockedAt: now - 2_000 }, now)).toEqual({ app: "TikTok", reason: "blocked" });
   });
