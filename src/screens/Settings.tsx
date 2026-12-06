@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { GameRunLogo } from "@/components/GameRunLogo";
-import { Clock, Heart, HelpCircle, LogOut, Shield, Target, User } from "lucide-react";
+import { Clock, Heart, HelpCircle, LogOut, Shield, Sparkles, Target, User } from "lucide-react";
 import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
 import { AppScreen } from "@/components/layout/AppScreen";
@@ -8,6 +8,7 @@ import { ThemeChoice } from "@/components/ThemeChoice";
 import { ActivityGoalModal } from "@/components/settings/ActivityGoalModal";
 import { NotificationSettings } from "@/components/settings/NotificationSettings";
 import { Group, Row } from "@/components/settings/SettingsList";
+import { WatchRow } from "@/components/settings/WatchSettings";
 import { useAuth } from "@/hooks/useAuth";
 import { useActivityGoal } from "@/hooks/useActivityGoal";
 import { useMovementFormula } from "@/hooks/useMovementFormula";
@@ -79,6 +80,7 @@ export default function Settings() {
               />
             }
           />
+          <WatchRow profileId={profile?.id} />
           <Row
             icon={<Target className="h-5 w-5" />}
             title="Dagligt stegmål"
@@ -100,6 +102,7 @@ export default function Settings() {
       <Group title="Support">
         <Row icon={<Shield className="h-5 w-5" />} title="Integritet" onClick={() => navigate("/privacy-policy")} />
         <Row icon={<HelpCircle className="h-5 w-5" />} title="Hjälp och support" onClick={() => navigate("/help-support")} />
+        <Row icon={<Sparkles className="h-5 w-5" />} title="Visa introduktionen igen" onClick={() => navigate("/onboarding?igen=1")} />
       </Group>
 
       <button

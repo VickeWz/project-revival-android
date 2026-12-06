@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/drawer";
 import {
   formatProgress,
+  groupByPeriod,
   isDone,
   liveProgress,
   periodLabel,
@@ -47,16 +48,24 @@ export function ChallengeList({ challenges, ready, loading = false, pinned = [],
       ) : challenges.length === 0 ? (
         <p className="rounded-2xl border border-dashed border-border p-5 text-center text-sm text-muted-foreground">Inga utmaningar just nu.</p>
       ) : (
-        <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
-          {challenges.map((challenge) => (
-            <ChallengeRow
-              key={challenge.id}
-              challenge={challenge}
-              pinned={pinned.includes(challenge.id)}
-              onTogglePin={onTogglePin}
-            />
-          ))}
-        </ul>
+        groupByPeriod(challenges).map((group) => (
+          <div key={group.period} className="space-y-2">
+            <h3 id={`challenges-${group.period}`} className="px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              {group.label}
+            </h3>
+            <ul aria-labelledby={`challenges-${group.period}`} className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
+              {group.challenges.map((challenge) => (
+                <ChallengeRow
+                  key={challenge.id}
+                  challenge={challenge}
+                  showPeriod={false}
+                  pinned={pinned.includes(challenge.id)}
+                  onTogglePin={onTogglePin}
+                />
+              ))}
+            </ul>
+          </div>
+        ))
       )}
     </section>
   );
@@ -142,10 +151,12 @@ export function PassChallenges({ challenges, ready, loading = false, passMeters,
   );
 }
 
-function ChallengeRow({ challenge, passMeters = 0, compact = false, pinned, onTogglePin }: {
+function ChallengeRow({ challenge, passMeters = 0, compact = false, showPeriod = true, pinned, onTogglePin }: {
   challenge: ChallengeProgress;
   passMeters?: number;
   compact?: boolean;
+  /** "I dag" or "Den här veckan" under the bar; off where a heading already says it. */
+  showPeriod?: boolean;
   pinned: boolean;
   onTogglePin?: ((id: string) => void) | undefined;
 }) {
@@ -201,7 +212,7 @@ function ChallengeRow({ challenge, passMeters = 0, compact = false, pinned, onTo
           {!saved && !doneNow && <span className="ml-1.5">· {Math.floor(share * 100)} %</span>}
         </span>
         <span className={cn(doneNow || saved ? "font-semibold text-reward" : undefined)}>
-          {saved ? "Klar" : doneNow ? `+${challenge.rewardMinutes} min när passet sparas` : periodLabel(challenge)}
+          {saved ? "Klar" : doneNow ? `+${challenge.rewardMinutes} min när passet sparas` : showPeriod ? periodLabel(challenge) : null}
         </span>
       </div>
     </li>

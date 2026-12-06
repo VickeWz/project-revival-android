@@ -41,15 +41,42 @@ export interface ChallengeProgress extends MovementChallenge {
   rewarded: boolean;
 }
 
-/** The challenges the database starts with (the seed in Lovable prompt 7); shown until it has them. */
+/**
+ * The challenges in the database, in its order (the seed in Lovable prompt 7 and the nine more in
+ * prompt 11); shown without progress until the database has challenges at all.
+ */
 export const DEFAULT_CHALLENGES: MovementChallenge[] = [
   { id: "dag-1km", title: "Dagens kilometer", description: "Rör dig 1 km i pass i dag.", period: "day", kind: "distance", target: 1000, minMeters: 0, rewardMinutes: 5 },
+  { id: "dag-2km", title: "Två kilometer i dag", description: "Rör dig 2 km i pass i dag.", period: "day", kind: "distance", target: 2000, minMeters: 0, rewardMinutes: 10 },
+  { id: "dag-3km", title: "Tre kilometer i dag", description: "Klarar du 3 km i pass i dag?", period: "day", kind: "distance", target: 3000, minMeters: 0, rewardMinutes: 15 },
+  { id: "dag-2pass", title: "Två pass i dag", description: "Gör två pass på minst 500 m var i dag.", period: "day", kind: "passes", target: 2, minMeters: 500, rewardMinutes: 8 },
   { id: "vecka-5km", title: "5 km på en vecka", description: "Gå, jogga eller spring 5 km i pass den här veckan.", period: "week", kind: "distance", target: 5000, minMeters: 0, rewardMinutes: 20 },
-  { id: "vecka-3pass", title: "Tre pass", description: "Gör tre pass på minst 1 km var den här veckan.", period: "week", kind: "passes", target: 3, minMeters: 1000, rewardMinutes: 15 },
-  { id: "tre-dagar", title: "Tre dagar i rad", description: "Rör dig minst 1 km i pass tre dagar i rad.", period: "week", kind: "streak", target: 3, minMeters: 1000, rewardMinutes: 15 },
-  { id: "langpass-3km", title: "Långpass", description: "Rör dig 3 km i ett och samma pass.", period: "week", kind: "long_pass", target: 3000, minMeters: 0, rewardMinutes: 15 },
   { id: "vecka-10km", title: "10 km på en vecka", description: "Klarar du dubbla? 10 km i pass den här veckan.", period: "week", kind: "distance", target: 10000, minMeters: 0, rewardMinutes: 30 },
+  { id: "vecka-20km", title: "20 km på en vecka", description: "För den som vill mest: 20 km i pass den här veckan.", period: "week", kind: "distance", target: 20000, minMeters: 0, rewardMinutes: 45 },
+  { id: "vecka-3pass", title: "Tre pass", description: "Gör tre pass på minst 1 km var den här veckan.", period: "week", kind: "passes", target: 3, minMeters: 1000, rewardMinutes: 15 },
+  { id: "vecka-5pass", title: "Fem pass", description: "Gör fem pass på minst 1 km var den här veckan.", period: "week", kind: "passes", target: 5, minMeters: 1000, rewardMinutes: 25 },
+  { id: "tre-dagar", title: "Tre dagar i rad", description: "Rör dig minst 1 km i pass tre dagar i rad.", period: "week", kind: "streak", target: 3, minMeters: 1000, rewardMinutes: 15 },
+  { id: "fem-dagar", title: "Fem dagar i rad", description: "Rör dig minst 1 km i pass fem dagar i rad.", period: "week", kind: "streak", target: 5, minMeters: 1000, rewardMinutes: 30 },
+  { id: "alla-dagar", title: "Hela veckan", description: "Rör dig minst 500 m i pass varje dag, måndag till söndag.", period: "week", kind: "streak", target: 7, minMeters: 500, rewardMinutes: 45 },
+  { id: "langpass-3km", title: "Långpass 3 km", description: "Rör dig 3 km i ett och samma pass.", period: "week", kind: "long_pass", target: 3000, minMeters: 0, rewardMinutes: 15 },
+  { id: "langpass-5km", title: "Långpass 5 km", description: "Rör dig 5 km i ett och samma pass.", period: "week", kind: "long_pass", target: 5000, minMeters: 0, rewardMinutes: 25 },
+  { id: "langpass-10km", title: "En mil", description: "Rör dig 10 km, en hel mil, i ett och samma pass.", period: "week", kind: "long_pass", target: 10000, minMeters: 0, rewardMinutes: 45 },
 ];
+
+export interface ChallengeGroup<T extends MovementChallenge = ChallengeProgress> {
+  period: ChallengePeriod;
+  /** "I dag" or "Den här veckan". */
+  label: string;
+  challenges: T[];
+}
+
+/** Today's challenges first, then this week's, each in the database's order; empty groups are left out. */
+export function groupByPeriod<T extends MovementChallenge>(challenges: T[]): ChallengeGroup<T>[] {
+  const periods: [ChallengePeriod, string][] = [["day", "I dag"], ["week", "Den här veckan"]];
+  return periods
+    .map(([period, label]) => ({ period, label, challenges: challenges.filter((challenge) => challenge.period === period) }))
+    .filter((group) => group.challenges.length > 0);
+}
 
 export const withoutProgress = (challenges: MovementChallenge[]): ChallengeProgress[] =>
   challenges.map((challenge) => ({ ...challenge, progress: 0, todayMeters: 0, progressWithToday: 1, rewarded: false }));

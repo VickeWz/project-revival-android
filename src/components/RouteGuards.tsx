@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Navigate } from "@tanstack/react-router";
 import { useAuth } from "@/hooks/useAuth";
+import { useSearchParams } from "@/lib/router-compat";
 import Login from "@/screens/Login";
 import Onboarding from "@/screens/Onboarding";
 import { GameRunLogo } from "@/components/GameRunLogo";
@@ -34,11 +35,15 @@ export function AuthRedirect() {
   return <Login />;
 }
 
+/** The introduction after sign-up; `?igen=1` (Inställningar → Visa introduktionen igen) shows it again later. */
 export function OnboardingRoute() {
   const { user, profile, loading } = useAuth();
+  const [search] = useSearchParams();
   if (loading) return <Spinner />;
   if (!user || !profile) return <Navigate to="/" replace />;
-  if (profile.onboarding_complete)
+  if (profile.onboarding_complete) {
+    if (search.get("igen") === "1") return <Onboarding replay />;
     return <Navigate to={profile.role === "parent" ? "/parent" : "/child"} replace />;
+  }
   return <Onboarding />;
 }

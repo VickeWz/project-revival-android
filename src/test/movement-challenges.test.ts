@@ -3,6 +3,7 @@ import {
   DEFAULT_CHALLENGES,
   completedByPass,
   formatProgress,
+  groupByPeriod,
   liveProgress,
   parseChallenges,
   withoutProgress,
@@ -58,5 +59,39 @@ describe("movement challenges", () => {
     expect(parsed).toHaveLength(1);
     expect(parsed[0]).toMatchObject({ id: "vecka-5km", progress: 1234, rewardMinutes: 20, rewarded: false });
     expect(parseChallenges(null)).toEqual([]);
+  });
+
+  it("has fifteen challenges with their own ids, rewards the database accepts and today's first", () => {
+    expect(DEFAULT_CHALLENGES).toHaveLength(15);
+    expect(new Set(DEFAULT_CHALLENGES.map((challenge) => challenge.id)).size).toBe(15);
+    for (const challenge of DEFAULT_CHALLENGES) {
+      expect(challenge.rewardMinutes).toBeGreaterThanOrEqual(1);
+      expect(challenge.rewardMinutes).toBeLessThanOrEqual(120);
+      expect(challenge.target).toBeGreaterThan(0);
+    }
+    // A streak can never be longer than the week it is counted in.
+    for (const streak of DEFAULT_CHALLENGES.filter((challenge) => challenge.kind === "streak")) expect(streak.target).toBeLessThanOrEqual(7);
+    const periods = DEFAULT_CHALLENGES.map((challenge) => challenge.period);
+    expect(periods.lastIndexOf("day")).toBeLessThan(periods.indexOf("week"));
+  });
+
+  it("groups the list into today's and this week's, keeping the order", () => {
+    const groups = groupByPeriod(withoutProgress(DEFAULT_CHALLENGES));
+    expect(groups.map((group) => group.label)).toEqual(["I dag", "Den här veckan"]);
+    expect(groups[0]!.challenges.map((challenge) => challenge.id)).toEqual(["dag-1km", "dag-2km", "dag-3km", "dag-2pass"]);
+    expect(groups[1]!.challenges).toHaveLength(11);
+    expect(groupByPeriod([byId("vecka-5km")]).map((group) => group.period)).toEqual(["week"]);
+    expect(groupByPeriod([])).toEqual([]);
+  });
+
+  it("counts the new kinds of challenges like the old ones", () => {
+    // Two passes today: only passes of at least 500 m count.
+    expect(liveProgress(byId("dag-2pass", { progress: 1 }), 499)).toBe(1);
+    expect(liveProgress(byId("dag-2pass", { progress: 1 }), 500)).toBe(2);
+    expect(formatProgress(byId("dag-2pass"), 1)).toBe("1 av 2 pass");
+    // A whole week needs seven days with 500 m.
+    expect(formatProgress(byId("alla-dagar"), 4)).toBe("4 av 7 dagar");
+    expect(liveProgress(byId("alla-dagar", { progress: 6, todayMeters: 0, progressWithToday: 7 }), 500)).toBe(7);
+    expect(formatProgress(byId("langpass-10km"), 6400)).toBe("6,4 av 10 km");
   });
 });
