@@ -77,7 +77,7 @@ export function MovementFormulaCard({ childId, childName }: { childId: string; c
       </p>
 
       <label className="block space-y-1.5">
-        <span className="block text-sm font-semibold">Födelseår</span>
+        <span className="block text-sm font-semibold">Ålder</span>
         <select
           value={shown("birthYear") ?? ""}
           disabled={disabled}
@@ -88,14 +88,14 @@ export function MovementFormulaCard({ childId, childName }: { childId: string; c
           }}
           className="h-12 w-full rounded-2xl border border-border bg-muted px-4 text-base text-foreground disabled:opacity-60"
         >
-          <option value="">Inte angivet</option>
+          <option value="">Inte angiven</option>
           {years.map((year) => (
-            <option key={year} value={year}>{year} ({ageFromBirthYear(year)} år i år)</option>
+            <option key={year} value={year}>{ageFromBirthYear(year)} år (född {year})</option>
           ))}
         </select>
         <span className="block text-xs text-muted-foreground">
           Varje ålder från 8 till 18 år har sin egen formel. Äldre barn behöver fler steg för en poäng (8 år 130, 12 år 175,
-          18 år 260) och får färre poäng per km (3, 2 eller 1). Åldern anges när barnet skapar kontot.
+          18 år 260) och får färre poäng per km (3, 2 eller 1). Åldern anges när barnet skapar kontot och kan ändras här eller under Regler.
         </span>
       </label>
 

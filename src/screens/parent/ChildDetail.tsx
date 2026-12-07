@@ -26,6 +26,7 @@ import { UnlockStatus } from "@/components/parent/UnlockStatus";
 import { DeviceChangeCode } from "@/components/parent/DeviceChangeCode";
 import { DailyScreenTimeCard } from "@/components/parent/DailyScreenTimeCard";
 import { MovementFormulaCard } from "@/components/parent/MovementFormulaCard";
+import { ChildAgeRow } from "@/components/parent/ChildAgeRow";
 import { TaskBoostCard } from "@/components/parent/TaskBoostCard";
 import { ChildDeviceRow } from "@/components/parent/ChildDeviceRow";
 import { formatPassDistance } from "@/lib/pass-metrics";
@@ -190,6 +191,7 @@ export function ChildDetail({ child, refreshKey, onBack, onGive, onRemove }: Chi
           Regler för {child.name}
         </h2>
         <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
+          <ChildAgeRow childId={child.id} childName={child.name} />
           <li>
             <Button variant="ghost" disabled={goalLoading || Boolean(goalError)} onClick={() => setGoalOpen(true)} className="h-auto min-h-16 w-full justify-between rounded-none px-4 py-3 text-left">
               <span><span className="block font-semibold">Dagligt stegmål</span><span className="block text-sm text-muted-foreground">{goalLoading ? "Laddar…" : goalError ? "Kunde inte hämta stegmålet" : `${dailyStepGoal.toLocaleString("sv-SE")} steg`}</span></span>
