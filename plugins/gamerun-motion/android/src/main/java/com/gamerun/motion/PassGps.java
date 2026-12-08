@@ -39,6 +39,11 @@ final class PassGps {
         return id != null && id.equals(sessionId) && distance != null ? distance.meters() : -1;
     }
 
+    /** This pass's stretches faster than 25 km/h (start, end, … in ms), or none. */
+    static synchronized long[] fast(String id) {
+        return id != null && id.equals(sessionId) && distance != null ? distance.fast() : new long[0];
+    }
+
     static synchronized int fixes(String id) {
         return id != null && id.equals(sessionId) && distance != null ? distance.fixes() : 0;
     }

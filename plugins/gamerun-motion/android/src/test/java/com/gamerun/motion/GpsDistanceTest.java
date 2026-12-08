@@ -1,5 +1,6 @@
 package com.gamerun.motion;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
@@ -52,6 +53,64 @@ public class GpsDistanceTest {
         gps.add(LAT + 2000 * DEGREE_PER_METER, LON, 5, 120_000);
         gps.add(LAT + 2100 * DEGREE_PER_METER, LON, 5, 190_000);
         assertEquals(100, gps.meters(), 1);
+        // The ride's time is kept, so the app can leave out the steps taken then.
+        assertArrayEquals(new long[] {0, 120_000}, gps.fast());
+    }
+
+    @Test
+    public void walkingAndRunningLeaveNoFastStretches() {
+        GpsDistance gps = new GpsDistance();
+        // 2 km at 6.5 m/s (23 km/h, a fast run), a fix every second.
+        for (int second = 0; second <= 300; second++) {
+            gps.add(LAT + second * 6.5 * DEGREE_PER_METER, LON, 5, second * 1000L);
+        }
+        assertTrue("meters " + gps.meters(), gps.meters() > 1900);
+        assertEquals(0, gps.fast().length);
+    }
+
+    @Test
+    public void aCarWaitingAtARedLightIsOneStretch() {
+        GpsDistance gps = new GpsDistance();
+        // 50 km/h (14 m/s) for 20 s, 45 s at a red light, then 20 s more.
+        long at = 0;
+        double north = 0;
+        for (int second = 0; second < 20; second++) gps.add(LAT + (north += 14) * DEGREE_PER_METER, LON, 5, at += 1000);
+        at += 45_000;
+        for (int second = 0; second < 20; second++) gps.add(LAT + (north += 14) * DEGREE_PER_METER, LON, 5, at += 1000);
+        long[] fast = gps.fast();
+        assertEquals(2, fast.length);
+        assertEquals(1000, fast[0]);
+        // Fixes 14 m apart are closer than 15 m, so a stretch ends on every other fix.
+        assertTrue("end " + fast[1], fast[1] >= at - 2_000 && fast[1] <= at);
+    }
+
+    @Test
+    public void rideStretchesFarApartStaySeparate() {
+        GpsDistance gps = new GpsDistance();
+        // A bus ride (1 km in 60 s), a 5-minute walk (400 m), another ride.
+        gps.add(LAT, LON, 5, 0);
+        gps.add(LAT + 1000 * DEGREE_PER_METER, LON, 5, 60_000);
+        gps.add(LAT + 1400 * DEGREE_PER_METER, LON, 5, 360_000);
+        gps.add(LAT + 2400 * DEGREE_PER_METER, LON, 5, 420_000);
+        assertArrayEquals(new long[] {0, 60_000, 360_000, 420_000}, gps.fast());
+        assertEquals(400, gps.meters(), 1);
+    }
+
+    @Test
+    public void keepsAtMostFiftyStretchesByGrowingTheLast() {
+        GpsDistance gps = new GpsDistance();
+        double north = 0;
+        long at = 0;
+        gps.add(LAT, LON, 5, at);
+        // 60 short rides, each 100 m in 5 s, with a 2-minute walk of 150 m in between.
+        for (int ride = 0; ride < 60; ride++) {
+            gps.add(LAT + (north += 100) * DEGREE_PER_METER, LON, 5, at += 5_000);
+            gps.add(LAT + (north += 150) * DEGREE_PER_METER, LON, 5, at += 120_000);
+        }
+        long[] fast = gps.fast();
+        assertEquals(100, fast.length);
+        // The last stretch reaches the end of the last ride.
+        assertEquals(at - 120_000, fast[99]);
     }
 
     @Test

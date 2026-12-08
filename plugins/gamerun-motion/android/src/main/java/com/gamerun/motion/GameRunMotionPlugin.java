@@ -12,6 +12,7 @@ import android.hardware.SensorManager;
 import android.location.LocationManager;
 import android.os.Build;
 import android.provider.Settings;
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
@@ -169,7 +170,10 @@ public class GameRunMotionPlugin extends Plugin implements SensorEventListener {
         call.resolve(result);
     }
 
-    /** { meters (-1 without GPS), fixes, running } for the pass. */
+    /**
+     * { meters (-1 without GPS), fixes, running, fast } for the pass; fast lists the stretches faster
+     * than 25 km/h as start, end, … in ms.
+     */
     @PluginMethod
     public void distance(PluginCall call) {
         call.resolve(reading(call.getString("sessionId")));
@@ -189,6 +193,9 @@ public class GameRunMotionPlugin extends Plugin implements SensorEventListener {
         result.put("meters", PassGps.meters(id));
         result.put("fixes", PassGps.fixes(id));
         result.put("running", PassGps.running(id));
+        JSArray fast = new JSArray();
+        for (long millis : PassGps.fast(id)) fast.put(millis);
+        result.put("fast", fast);
         return result;
     }
 

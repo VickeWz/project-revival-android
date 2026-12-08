@@ -4,12 +4,12 @@ const mocks = vi.hoisted(() => ({
   available: true,
   healthData: undefined as undefined | ((data: { steps: number; distance: number; activeMinutes: number }) => void),
   events: {} as { motionUpdate?: (data: any) => void; motionError?: (data: any) => void },
-  start: vi.fn(), stop: vi.fn(), remove: vi.fn(), stopHealth: vi.fn(),
+  start: vi.fn(), stop: vi.fn(), remove: vi.fn(), stopHealth: vi.fn(), distance: vi.fn(), stopDistance: vi.fn(),
 }));
 vi.mock('@capacitor/core', () => ({
   Capacitor: { getPlatform: () => 'ios', isPluginAvailable: () => mocks.available },
   registerPlugin: () => ({
-    start: mocks.start, stop: mocks.stop,
+    start: mocks.start, stop: mocks.stop, distance: mocks.distance, stopDistance: mocks.stopDistance,
     addListener: async (event: 'motionUpdate' | 'motionError', callback: (data: any) => void) => {
       mocks.events[event] = callback;
       return { remove: mocks.remove };
@@ -23,7 +23,7 @@ vi.mock('@/services/healthKit', () => ({ healthKitService: {
     return mocks.stopHealth;
   },
 } }));
-import { watchPassData } from '@/services/passTracking';
+import { stopPassDistance, watchPassData, watchPassDistance } from '@/services/passTracking';
 
 const session = { id: 'pass-1', startTime: new Date('2026-11-07T20:00:00Z') };
 beforeEach(() => {
@@ -96,4 +96,22 @@ it('rejects stale sessions, invalid numbers and decreasing readings', async () =
   mocks.events.motionUpdate?.({ sessionId: 'pass-1', steps: 199 });
   expect(data).toHaveBeenCalledTimes(count);
   stop();
+});
+it('passes on the stretches faster than 25 km/h with the GPS distance', async () => {
+  mocks.distance.mockResolvedValue({ meters: 420.5, fixes: 30, running: true, fast: [60_000, 90_000, 10_000, 20_000] });
+  const onReading = vi.fn();
+  const stop = watchPassDistance('pass-1', onReading, 60_000);
+  await vi.waitFor(() => expect(onReading).toHaveBeenCalled());
+  stop();
+  expect(onReading).toHaveBeenCalledWith(420.5, true, [{ start: 10_000, end: 20_000 }, { start: 60_000, end: 90_000 }]);
+
+  mocks.stopDistance.mockResolvedValue({ meters: 500, fixes: 40, running: true, fast: [10_000, 20_000] });
+  expect(await stopPassDistance('pass-1')).toEqual({ meters: 500, fast: [{ start: 10_000, end: 20_000 }] });
+});
+
+it('treats an app build without the speed limit as having no fast stretches', async () => {
+  mocks.stopDistance.mockResolvedValue({ meters: 500, fixes: 40, running: true });
+  expect(await stopPassDistance('pass-1')).toEqual({ meters: 500, fast: [] });
+  mocks.stopDistance.mockRejectedValue(new Error('gone'));
+  expect(await stopPassDistance('pass-1')).toEqual({ meters: null, fast: [] });
 });

@@ -13,7 +13,8 @@ import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 import { markMovedToday } from "@/lib/notifications";
 import { healthKitService } from "@/services/healthKit";
-import { startPassDistance, stopPassDistance, watchPassData, watchPassDistance, type PassGpsStatus } from "@/services/passTracking";
+import { startPassDistance, stopPassDistance, watchPassData, watchPassDistance, type PassGpsResult, type PassGpsStatus } from "@/services/passTracking";
+import { addStepSample, fastStepsByDay, MAX_PASS_KMH, movingTooFast, recordFastSteps, stepsInStretches, type FastStretch, type StepSample } from "@/lib/pass-speed";
 import { supabase } from "@/integrations/supabase/client";
 import { AppScreen } from "@/components/layout/AppScreen";
 import { ActivitySummary } from "@/components/home/ActivitySummary";
@@ -56,6 +57,8 @@ interface PassResult {
   gpsMeters: number | null;
   /** Steps the GPS distance confirmed. */
   verifiedSteps: number;
+  /** Steps taken faster than 25 km/h, which earn nothing. */
+  fastSteps: number;
   /** Challenges this pass completed, with their reward minutes (included in minutes). */
   challenges: { id: string; title: string; minutes: number }[];
 }
@@ -120,11 +123,15 @@ export default function Pass() {
   const [lockedLevel, setLockedLevel] = useState<Level | null>(null);
   const [taskSettingsVersion, setTaskSettingsVersion] = useState(0);
   const [gps, setGps] = useState<{ status: PassGpsStatus | "starting"; meters: number | null }>({ status: "starting", meters: null });
+  /** Stretches of the running pass covered faster than 25 km/h (from the GPS). */
+  const [fastStretches, setFastStretches] = useState<FastStretch[]>([]);
+  /** The running pass's step readings over time, to tell which steps fell in a fast stretch. */
+  const stepSamplesRef = useRef<StepSample[]>([]);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const endingRef = useRef(false);
   const endTimeRef = useRef<Date | null>(null);
-  /** The GPS distance read when the pass ended, kept for a retried save. */
-  const endGpsRef = useRef<{ meters: number | null } | null>(null);
+  /** The GPS result read when the pass ended (and its fast steps per day), kept for a retried save. */
+  const endGpsRef = useRef<(PassGpsResult & { fastSteps?: Record<string, number> }) | null>(null);
   /** The running pass's id, set at once (state updates come later). */
   const passIdRef = useRef<string | null>(null);
 
@@ -135,9 +142,13 @@ export default function Pass() {
   // Pinned challenges stay pinned after the pass ends, until the child unpins them.
   const { pinned, toggle: togglePin } = usePinnedChallenges(profile?.id);
 
-  // Live estimate with the same rules as the database: steps count as far as the GPS distance allows.
+  // Live estimate with the same rules as the database: steps count as far as the GPS distance allows,
+  // and steps taken faster than 25 km/h (a car, a bus) count not at all.
   const gpsRunning = gps.status === "running";
-  const livePass = verifiedPass(passData.steps, gpsRunning ? (gps.meters ?? 0) : null, null);
+  const liveFastSteps = gpsRunning ? Math.min(passData.steps, stepsInStretches(stepSamplesRef.current, fastStretches)) : 0;
+  const countedSteps = passData.steps - liveFastSteps;
+  const tooFast = gpsRunning && movingTooFast(fastStretches, Date.now());
+  const livePass = verifiedPass(countedSteps, gpsRunning ? (gps.meters ?? 0) : null, null);
   const earnedMinutes = passMinutes(formula, livePass);
   // The minutes grow faster the longer the pass goes on, so the next minute needs fewer steps.
   const nextMinute = nextPassMinute(formula, livePass);
@@ -217,9 +228,10 @@ export default function Pass() {
   // GPS distance while the pass runs (the GPS itself keeps measuring with the screen off).
   useEffect(() => {
     if (!isActive || !session || saving || !gpsRunning) return;
-    return watchPassDistance(session.id, (meters, running) => {
+    return watchPassDistance(session.id, (meters, running, fast) => {
       if (endingRef.current) return;
       setGps({ status: running ? "running" : "off", meters });
+      setFastStretches(fast ?? []);
     });
   }, [isActive, session, saving, gpsRunning]);
 
@@ -233,7 +245,12 @@ export default function Pass() {
     if (!isActive || !session || saving) return;
     return watchPassData(
       session,
-      (data) => { if (!endingRef.current) { setPassData(data); setSyncError(false); } },
+      (data) => {
+        if (endingRef.current) return;
+        stepSamplesRef.current = addStepSample(stepSamplesRef.current, Date.now(), data.steps);
+        setPassData(data);
+        setSyncError(false);
+      },
       () => setSyncError(true),
     );
   }, [isActive, session, saving]);
@@ -253,8 +270,11 @@ export default function Pass() {
       }
 
       const id = crypto.randomUUID();
+      const startTime = new Date();
       passIdRef.current = id;
-      setSession({ id, startTime: new Date() });
+      stepSamplesRef.current = [{ at: startTime.getTime(), steps: 0 }];
+      setFastStretches([]);
+      setSession({ id, startTime });
       endTimeRef.current = null;
       endGpsRef.current = null;
       setGps({ status: "starting", meters: null });
@@ -286,18 +306,28 @@ export default function Pass() {
 
     try {
       // The GPS stops at the first tap; a retried save sends the same distance.
-      endGpsRef.current ??= { meters: await stopPassDistance(session.id) };
+      endGpsRef.current ??= await stopPassDistance(session.id);
       const gpsMeters = endGpsRef.current.meters;
       // Read once more at the fixed end time so the last received steps are included.
       const finalData = await healthKitService.getPassData(session.startTime, endTimeRef.current);
       setPassData(finalData);
       const seconds = Math.floor((endTimeRef.current.getTime() - session.startTime.getTime()) / 1000);
+      // Steps taken faster than 25 km/h earn nothing: they leave the pass, and are remembered for the
+      // day so Hem leaves them out of the everyday steps too (even if this save fails).
+      endGpsRef.current.fastSteps ??= await fastStepsByDay(
+        endGpsRef.current.fast,
+        { start: session.startTime, end: endTimeRef.current },
+        (start, end) => healthKitService.getStepsBetween(start, end),
+      );
+      recordFastSteps(profile.id, session.id, endGpsRef.current.fastSteps);
+      const fastSteps = Math.min(finalData.steps, Object.values(endGpsRef.current.fastSteps).reduce((sum, steps) => sum + steps, 0));
+      const passSteps = finalData.steps - fastSteps;
       const saved = await completeStepPass({
         id: session.id,
         startedAt: session.startTime,
         endedAt: endTimeRef.current,
         day: localDay(session.startTime),
-        steps: finalData.steps,
+        steps: passSteps,
         distance: finalData.distance,
         activeMinutes: finalData.activeMinutes,
         gpsMeters,
@@ -312,7 +342,8 @@ export default function Pass() {
         distance: gpsMeters ?? finalData.distance,
         seconds,
         gpsMeters,
-        verifiedSteps: verifiedPass(finalData.steps, gpsMeters, seconds).steps,
+        verifiedSteps: verifiedPass(passSteps, gpsMeters, seconds).steps,
+        fastSteps,
         challenges: saved.challenges,
       });
       passIdRef.current = null;
@@ -365,6 +396,16 @@ export default function Pass() {
             {formatTime(elapsedSeconds)}
           </p>
 
+          {tooFast && (
+            <p role="status" className="mt-6 flex items-start gap-3 rounded-2xl border border-destructive/30 bg-destructive/10 p-4 text-left text-sm">
+              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-destructive" aria-hidden="true" />
+              <span>
+                <span className="block font-semibold text-foreground">Du rör dig snabbare än {MAX_PASS_KMH} km/h</span>
+                <span className="block text-muted-foreground">Sträcka och steg räknas inte förrän du saktar ner.</span>
+              </span>
+            </p>
+          )}
+
           {gps.status === "running" || gps.status === "starting" ? (
             <section className="mt-8 rounded-3xl border border-reward/30 bg-reward/10 p-6 text-center">
               <p className="text-sm font-semibold text-muted-foreground">Intjänat hittills</p>
@@ -396,7 +437,7 @@ export default function Pass() {
                   </span>
                 </p>
               )}
-              {gpsRunning && passData.steps - livePass.steps >= formula.stepsPerMinute && (
+              {gpsRunning && countedSteps - livePass.steps >= formula.stepsPerMinute && (
                 <p className="mt-1 text-xs text-muted-foreground">Steg utan sträcka räknas som vardagssteg.</p>
               )}
             </section>
@@ -458,12 +499,16 @@ export default function Pass() {
   // Pass result: the reward moment gets its own screen instead of a toast.
   if (view === "done" && result) {
     const earnedAny = result.minutes > 0;
-    const unverified = result.steps - result.verifiedSteps;
-    const note = result.gpsMeters === null
+    const unverified = result.steps - result.fastSteps - result.verifiedSteps;
+    const fastNote = result.fastSteps > 0
+      ? `${result.fastSteps.toLocaleString("sv-SE")} steg när du åkte snabbare än ${MAX_PASS_KMH} km/h räknas inte.`
+      : undefined;
+    const stepNote = result.gpsMeters === null
       ? "Passet hade ingen GPS, så stegen räknas som vardagssteg när du öppnar Hem."
       : unverified >= formula.stepsPerMinute
         ? `${unverified.toLocaleString("sv-SE")} steg utan sträcka räknas som vardagssteg när du öppnar Hem.`
         : earnedAny ? undefined : `Gå minst ${nextPassMinute(formula, { steps: 0, meters: 0 }).steps} steg framåt för att tjäna den första minuten.`;
+    const note = [fastNote, stepNote].filter(Boolean).join(" ") || undefined;
     return (
       <RewardScreen
         title={earnedAny ? "Bra jobbat!" : "Passet är sparat"}

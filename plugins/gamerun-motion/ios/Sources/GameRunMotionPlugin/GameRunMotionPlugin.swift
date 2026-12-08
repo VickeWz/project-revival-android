@@ -172,7 +172,8 @@ public class GameRunMotionPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManager
         // Core Location keeps trying by itself (for example indoors); the distance just stays as it is.
     }
 
-    /// { meters (-1 without GPS), fixes, running } for the pass.
+    /// { meters (-1 without GPS), fixes, running, fast } for the pass; fast lists the stretches
+    /// faster than 25 km/h as start, end, … in ms.
     @objc func distance(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
             call.resolve(self.reading(call.getString("sessionId")))
@@ -192,8 +193,8 @@ public class GameRunMotionPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManager
     }
 
     private func reading(_ id: String?) -> [String: Any] {
-        guard let id = id, id == distanceSession else { return ["meters": -1, "fixes": 0, "running": false] }
-        return ["meters": gps.meters, "fixes": gps.fixes, "running": true]
+        guard let id = id, id == distanceSession else { return ["meters": -1, "fixes": 0, "running": false, "fast": [Double]()] }
+        return ["meters": gps.meters, "fixes": gps.fixes, "running": true, "fast": gps.fastList]
     }
 
     private func stopLocation() {
@@ -213,15 +214,27 @@ public class GameRunMotionPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManager
 /// The distance walked or run during a pass, with the same rules as GpsDistance.java in the
 /// Android plugin: a fix counts only once it is further from the last counted point than both
 /// fixes' accuracy together (at least 15 m), so standing still or shaking the phone adds nothing;
-/// fixes less accurate than 30 m are skipped; a stretch faster than 7 m/s (a car) does not count.
+/// fixes less accurate than 30 m are skipped; a stretch faster than 7 m/s (25 km/h, a car) does not
+/// count, and its start and end are kept in `fast` so the app can leave out the steps taken then.
 struct GpsDistance {
     static let maxAccuracy = 30.0
     static let minMove = 15.0
     static let maxSpeed = 7.0
+    /// Fast stretches this close together become one (a car waiting at a red light).
+    static let mergeGapMillis: Int64 = 60_000
+    /// At most this many fast stretches are kept; after that the last one grows.
+    static let maxStretches = 50
 
     private var point: (latitude: Double, longitude: Double, accuracy: Double, millis: Int64)?
     private(set) var meters = 0.0
     private(set) var fixes = 0
+    /// Start and end (ms) of each stretch covered faster than maxSpeed, oldest first.
+    private(set) var fast: [(start: Int64, end: Int64)] = []
+
+    /// The fast stretches as start, end, start, end, … in ms since 1970.
+    var fastList: [Double] {
+        fast.flatMap { [Double($0.start), Double($0.end)] }
+    }
 
     mutating func add(latitude: Double, longitude: Double, accuracy: Double, millis: Int64) {
         guard latitude.isFinite, longitude.isFinite, abs(latitude) <= 90, abs(longitude) <= 180,
@@ -237,7 +250,20 @@ struct GpsDistance {
         // Still near the point: wait (moving the point here would lose the stretch walked so far).
         guard moved >= max(GpsDistance.minMove, last.accuracy + accuracy) else { return }
         let seconds = Double(millis - last.millis) / 1000
-        if moved / seconds <= GpsDistance.maxSpeed { meters += moved }
+        if moved / seconds <= GpsDistance.maxSpeed {
+            meters += moved
+        } else {
+            addFast(start: last.millis, end: millis)
+        }
         point = (latitude: latitude, longitude: longitude, accuracy: accuracy, millis: millis)
+    }
+
+    private mutating func addFast(start: Int64, end: Int64) {
+        if let previous = fast.last,
+           start - previous.end <= GpsDistance.mergeGapMillis || fast.count >= GpsDistance.maxStretches {
+            fast[fast.count - 1] = (start: previous.start, end: max(previous.end, end))
+        } else {
+            fast.append((start: start, end: end))
+        }
     }
 }

@@ -1,9 +1,13 @@
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import { healthKitService, type HealthData } from '@/services/healthKit';
+import { parseFastStretches, type FastStretch } from '@/lib/pass-speed';
 
 interface MotionReading { sessionId: string; steps: number; distance?: number | undefined }
-/** GPS distance of a pass: meters is -1 when the pass has no GPS. */
-interface DistanceReading { meters: number; fixes: number; running: boolean }
+/**
+ * GPS distance of a pass: meters is -1 when the pass has no GPS; fast lists the stretches faster
+ * than 25 km/h as start, end, … in ms (missing in app builds from before the speed limit).
+ */
+interface DistanceReading { meters: number; fixes: number; running: boolean; fast?: unknown }
 interface MotionPlugin {
   start(options: { sessionId: string; startedAt: number }): Promise<void>;
   stop(options: { sessionId: string }): Promise<void>;
@@ -110,17 +114,20 @@ export async function startPassDistance(sessionId: string): Promise<PassGpsStatu
   }
 }
 
-/** Reads the distance every few seconds while the pass runs (null: no GPS for this pass). */
+/**
+ * Reads the distance every few seconds while the pass runs (null: no GPS for this pass), with the
+ * stretches covered faster than 25 km/h so far.
+ */
 export function watchPassDistance(
   sessionId: string,
-  onReading: (meters: number | null, running: boolean) => void,
+  onReading: (meters: number | null, running: boolean, fast: FastStretch[]) => void,
   everyMs = 3000,
 ): () => void {
   let stopped = false;
   const read = async () => {
     try {
       const reading = await motion.distance({ sessionId });
-      if (!stopped) onReading(metersOf(reading), reading.running === true);
+      if (!stopped) onReading(metersOf(reading), reading.running === true, parseFastStretches(reading.fast));
     } catch {
       // The next reading tries again.
     }
@@ -133,12 +140,19 @@ export function watchPassDistance(
   };
 }
 
-/** Stops the GPS and returns the pass's distance in meters, or null when it had no GPS. */
-export async function stopPassDistance(sessionId: string): Promise<number | null> {
-  if (!hasGps()) return null;
+/** A pass's GPS result: meters, or null when it had no GPS, and its stretches faster than 25 km/h. */
+export interface PassGpsResult {
+  meters: number | null;
+  fast: FastStretch[];
+}
+
+/** Stops the GPS and returns the pass's distance and fast stretches. */
+export async function stopPassDistance(sessionId: string): Promise<PassGpsResult> {
+  if (!hasGps()) return { meters: null, fast: [] };
   try {
-    return metersOf(await motion.stopDistance({ sessionId }));
+    const reading = await motion.stopDistance({ sessionId });
+    return { meters: metersOf(reading), fast: parseFastStretches(reading.fast) };
   } catch {
-    return null;
+    return { meters: null, fast: [] };
   }
 }

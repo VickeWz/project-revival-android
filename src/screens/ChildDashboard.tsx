@@ -12,6 +12,7 @@ import { formatPassDistance } from "@/lib/pass-metrics";
 import { useMovementFormula } from "@/hooks/useMovementFormula";
 import { createDailyStepSync } from "@/lib/daily-steps";
 import { claimYesterdayOnce, createStepRewardSync, type StepClaim } from "@/lib/step-rewards";
+import { countableSteps } from "@/lib/pass-speed";
 import { MINUTES_PER_CORRECT } from "@/lib/tasks/rewards";
 import { supabase } from "@/integrations/supabase/client";
 import { format } from "date-fns";
@@ -82,7 +83,9 @@ export default function ChildDashboard() {
       if (cancelled) return;
       if (!granted) { setStatus(healthAccessHint()); return; }
       if (isChild && profile) {
-        void claimYesterdayOnce(profile.id, (start, end) => healthKitService.getStepsBetween(start, end))
+        // Steps taken faster than 25 km/h in a pass are left out of the day's everyday steps.
+        void claimYesterdayOnce(profile.id, async (start, end) =>
+          countableSteps(profile.id, format(start, "yyyy-MM-dd"), await healthKitService.getStepsBetween(start, end)))
           .then((claim) => { if (claim?.earnedMinutes && !cancelled) toast.success(`+${claim.earnedMinutes} min från gårdagens steg`); })
           .catch((error) => console.warn("Kunde inte spara gårdagens steg:", error));
       }
@@ -99,7 +102,7 @@ export default function ChildDashboard() {
           if (share) void share(data.steps, day).catch(() => {
             if (!cancelled) setStatus("Stegen visas här, men kunde inte delas. Försöker igen…");
           });
-          if (reward) void reward(data.steps, day).then((claim) => credited(claim, day)).catch((error) => {
+          if (reward) void reward(profile ? countableSteps(profile.id, day, data.steps) : data.steps, day).then((claim) => credited(claim, day)).catch((error) => {
             console.warn("Kunde inte spara stegen som skärmtid:", error);
             if (!cancelled) setStatus("Stegen visas här, men skärmtiden kunde inte sparas. Försöker igen…");
           });

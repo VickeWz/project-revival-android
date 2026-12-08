@@ -7,10 +7,12 @@ const mocks = vi.hoisted(() => ({
   query: vi.fn(),
   search: '',
   onData: undefined as undefined | ((data: { steps: number; distance: number; activeMinutes: number }) => void),
-  onGps: undefined as undefined | ((meters: number | null, running: boolean) => void),
+  onGps: undefined as undefined | ((meters: number | null, running: boolean, fast?: { start: number; end: number }[]) => void),
   gpsStatus: 'running' as string,
   gpsMeters: 0 as number | null,
+  fast: [] as { start: number; end: number }[],
   stopPassDistance: vi.fn(),
+  getStepsBetween: vi.fn(),
   challenges: [] as unknown[],
   refreshChallenges: vi.fn(),
 }));
@@ -27,12 +29,15 @@ vi.mock('@/integrations/supabase/client', () => ({ supabase: { from: () => mocks
 vi.mock('@/services/healthKit', () => ({ healthKitService: {
   requestAuthorization: async () => true,
   getPassData: mocks.getPassData,
+  getStepsBetween: mocks.getStepsBetween,
   watchData: (_read: unknown, onData: typeof mocks.onData) => { mocks.onData = onData; return () => {}; },
 } }));
 
 import Pass from '@/screens/Pass';
 import { DEFAULT_CHALLENGES, withoutProgress } from '@/lib/movement-challenges';
 import { getPinned, setPinned } from '@/lib/pinned-challenges';
+import { fastStepsOn } from '@/lib/pass-speed';
+import { format } from 'date-fns';
 import { within } from '@testing-library/react';
 
 vi.mock('@/services/passTracking', () => ({
@@ -54,7 +59,9 @@ beforeEach(() => {
   mocks.search = '';
   mocks.gpsStatus = 'running';
   mocks.gpsMeters = 150;
-  mocks.stopPassDistance.mockImplementation(async () => mocks.gpsMeters);
+  mocks.fast = [];
+  mocks.stopPassDistance.mockImplementation(async () => ({ meters: mocks.gpsMeters, fast: mocks.fast }));
+  mocks.getStepsBetween.mockResolvedValue(0);
   // 300 m saved today and 4.5 km this week.
   mocks.challenges = withoutProgress(DEFAULT_CHALLENGES)
     .filter((challenge) => challenge.id === 'dag-1km' || challenge.id === 'vecka-5km')
@@ -308,4 +315,40 @@ it('retains the session identifier on a failed save so retry cannot double-credi
   expect(mocks.rpc.mock.calls[0]?.[1]).toEqual(mocks.rpc.mock.calls[1]?.[1]);
   // The GPS stopped at the first tap; the retry sends the same distance.
   expect(mocks.stopPassDistance).toHaveBeenCalledTimes(1);
+});
+
+it('warns while the child moves faster than 25 km/h and counts none of those steps', async () => {
+  await startPass();
+  const { act } = await import('@testing-library/react');
+  act(() => mocks.onGps?.(400, true));
+  act(() => mocks.onData?.({ steps: 1000, distance: 700, activeMinutes: 8 }));
+  expect(screen.getByLabelText('Intjänade minuter')).toHaveTextContent('8');
+  expect(screen.queryByText('Du rör dig snabbare än 25 km/h')).not.toBeInTheDocument();
+  // The GPS reports a car ride covering the whole pass so far, still going on.
+  act(() => mocks.onGps?.(400, true, [{ start: Date.now() - 60_000, end: Date.now() + 1_000 }]));
+  expect(screen.getByText('Du rör dig snabbare än 25 km/h').closest('[role="status"]'))
+    .toHaveTextContent('Sträcka och steg räknas inte förrän du saktar ner.');
+  expect(screen.getByLabelText('Intjänade minuter')).toHaveTextContent('0');
+  // Steps taken in the car are not everyday steps either.
+  expect(screen.queryByText('Steg utan sträcka räknas som vardagssteg.')).not.toBeInTheDocument();
+  expect(screen.getByLabelText('Steg under passet')).toHaveTextContent('1');
+});
+
+it('saves the pass without the steps taken faster than 25 km/h and keeps them out of the day', async () => {
+  mocks.getPassData.mockResolvedValue({ steps: 1000, distance: 700, activeMinutes: 8 });
+  mocks.getStepsBetween.mockResolvedValue(300);
+  mocks.stopPassDistance.mockImplementation(async () => ({ meters: 400, fast: [{ start: 0, end: Date.now() + 60_000 }] }));
+  mocks.rpc.mockResolvedValue({ data: { earned_minutes: 3, balance: 13 }, error: null });
+  const end = await startPass();
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  fireEvent.click(end);
+  await screen.findByText('Bra jobbat!');
+  expect(mocks.rpc).toHaveBeenCalledWith('complete_step_pass', expect.objectContaining({ p_steps: 700, p_gps_meters: 400 }));
+  // Read once, for the part of the ride inside the pass.
+  expect(mocks.getStepsBetween).toHaveBeenCalledTimes(1);
+  const [from, to] = mocks.getStepsBetween.mock.calls[0] as [Date, Date];
+  expect(to.getTime() - from.getTime()).toBeGreaterThan(0);
+  expect(to.getTime()).toBeLessThanOrEqual(Date.now());
+  expect(screen.getByText(/^300 steg när du åkte snabbare än 25 km\/h räknas inte\./)).toBeInTheDocument();
+  expect(fastStepsOn('child-profile', format(new Date(), 'yyyy-MM-dd'))).toBe(300);
 });
