@@ -13,7 +13,6 @@ import { useMovementFormula } from "@/hooks/useMovementFormula";
 import { createDailyStepSync } from "@/lib/daily-steps";
 import { claimYesterdayOnce, createStepRewardSync, type StepClaim } from "@/lib/step-rewards";
 import { countableSteps } from "@/lib/pass-speed";
-import { MINUTES_PER_CORRECT } from "@/lib/tasks/rewards";
 import { supabase } from "@/integrations/supabase/client";
 import { format } from "date-fns";
 import { toast } from "sonner";
@@ -152,34 +151,30 @@ export default function ChildDashboard() {
       <section aria-labelledby="earn-heading" className="space-y-3">
         <h2 id="earn-heading" className="font-display text-lg font-semibold">Tjäna mer tid</h2>
         <div className="grid grid-cols-2 gap-3">
-          <EarnTile to="/pass?del=rorelse" icon={Footprints} title="Rörelse" text="Längre pass ger mer" />
-          <EarnTile to="/pass?del=uppgifter" icon={Brain} title="Uppgifter" text={`Rätt svar = ${MINUTES_PER_CORRECT} min`} />
+          <EarnTile to="/pass?del=rorelse" icon={Footprints} title="Rörelse" />
+          <EarnTile to="/pass?del=uppgifter" icon={Brain} title="Uppgifter" />
         </div>
       </section>
     </AppScreen>
   );
 }
 
-function EarnTile({ to, icon: Icon, title, text }: {
+function EarnTile({ to, icon: Icon, title }: {
   to: string;
   icon: ComponentType<{ className?: string }>;
   title: string;
-  text: string;
 }) {
   return (
     <Link
       to={to}
-      className="flex min-h-[132px] flex-col justify-between rounded-[28px] border border-reward/20 bg-reward/[0.08] p-4 transition active:scale-[0.98]"
+      className="flex flex-col justify-between gap-5 rounded-[28px] border border-reward/20 bg-reward/[0.08] p-4 transition active:scale-[0.98]"
     >
       <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-reward text-reward-foreground">
         <Icon className="h-5 w-5" />
       </span>
-      <span>
-        <span className="flex items-center justify-between font-display text-lg font-bold text-foreground">
-          {title}
-          <ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-        </span>
-        <span className="text-sm text-muted-foreground">{text}</span>
+      <span className="flex items-center justify-between font-display text-lg font-bold text-foreground">
+        {title}
+        <ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
       </span>
     </Link>
   );

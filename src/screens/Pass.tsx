@@ -4,7 +4,7 @@ import { motion } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { formatPassDistance } from "@/lib/pass-metrics";
-import { describeDailyCap, describeExample, describeKm, describeSteps, nextPassMinute, passMinutes, passPoints, passRate, verifiedPass } from "@/lib/movement-formula";
+import { describeDailyCap, nextPassMinute, passMinutes, passPoints, passRate, verifiedPass } from "@/lib/movement-formula";
 import { useMovementFormula } from "@/hooks/useMovementFormula";
 import { completeStepPass } from "@/lib/step-rewards";
 import { AlertTriangle, Brain, Footprints, Play, Square, Trophy } from "lucide-react";
@@ -568,21 +568,12 @@ export default function Pass() {
               <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-reward text-reward-foreground">
                 <Footprints className="h-6 w-6" aria-hidden="true" />
               </span>
-              <div>
-                <h2 className="font-display text-lg font-bold">Gå eller spring</h2>
-                <p className="text-sm text-muted-foreground">{describeSteps(formula)} · {describeKm(formula)}</p>
-              </div>
+              <h2 className="font-display text-lg font-bold">Gå eller spring</h2>
             </div>
-            <p className="mt-4 text-sm text-foreground">
-              Ju längre passet pågår, desto mer ger varje steg: {describeExample(formula)}.
-            </p>
             <Button variant="reward" onClick={handleStart} disabled={starting} className="mt-5 h-14 w-full font-display text-base font-bold">
               <Play className="h-5 w-5" />
               {starting ? "Startar…" : "Starta pass"}
             </Button>
-            <p className="mt-3 text-center text-xs text-muted-foreground">
-              Sträckan mäts med GPS, så passet räknas när du rör dig framåt. {describeDailyCap(formula)}; de läggs till när du öppnar Hem.
-            </p>
           </section>
 
           <ChallengeList challenges={challenges} ready={challengesReady} loading={challengesLoading} pinned={pinned} onTogglePin={togglePin} />
