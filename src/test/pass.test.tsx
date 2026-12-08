@@ -47,7 +47,9 @@ vi.mock('@/services/passTracking', () => ({
   stopPassDistance: mocks.stopPassDistance,
 }));
 vi.mock('@/hooks/useMovementChallenges', () => ({
-  useMovementChallenges: () => ({ challenges: mocks.challenges, ready: true, loading: false, refresh: mocks.refreshChallenges }),
+  useMovementChallenges: () => ({ challenges: mocks.challenges, ready: true, loading: false, refresh: mocks.refreshChallenges, claims: [], claimsReady: false }),
+  claimMovementChallenge: vi.fn(),
+  ClaimExpiredError: class extends Error {},
 }));
 // 200 steps = 1 point, 1 km = 2 points, at most 30 min from everyday steps (200 steps a minute).
 vi.mock('@/lib/memory/rewards', async (importOriginal) => ({

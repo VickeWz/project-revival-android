@@ -3,9 +3,11 @@
  * (the same meters the movement formula pays for), so shaking the phone never completes one.
  *
  * The database holds the challenges (table movement_challenges), counts progress
- * (movement_challenges_today) and gives the reward minutes when a pass completes one
- * (complete_step_pass, Lovable prompt 7). This file shows them and adds the running pass live;
- * keep the kinds aligned with movement_challenge_progress in the database.
+ * (movement_challenges_today) and records a challenge as done when a pass completes it
+ * (complete_step_pass, Lovable prompt 7). Since Lovable prompt 13 its minutes wait until the child
+ * taps Hämta (claim_movement_challenge), at most 48 hours after it was done; before that the pass gave
+ * them at once. This file shows them and adds the running pass live; keep the kinds aligned with
+ * movement_challenge_progress in the database.
  *
  * - distance: GPS meters in passes this period
  * - passes: passes with at least minMeters this period
@@ -37,8 +39,26 @@ export interface ChallengeProgress extends MovementChallenge {
   todayMeters: number;
   /** The streak if today reaches minMeters (for streak). */
   progressWithToday: number;
-  /** The reward minutes have been given for this period. */
+  /** Done for this period (recorded by a pass; before prompt 13 this also meant the minutes were given). */
   rewarded: boolean;
+  /** First day of the challenge's day or week ("2026-12-08"); with the id it names what to claim. */
+  periodStart: string;
+  /** The child has tapped Hämta (prompt 13). */
+  claimed: boolean;
+  /** Done and waiting for Hämta, less than 48 hours since it was done (prompt 13). */
+  claimable: boolean;
+  /** When Hämta stops working (ISO time), while claimable. */
+  claimExpiresAt: string | null;
+}
+
+/** A done challenge waiting for Hämta, from movement_challenge_claims: this period or an earlier one. */
+export interface ChallengeClaim {
+  id: string;
+  title: string;
+  period: ChallengePeriod;
+  periodStart: string;
+  minutes: number;
+  expiresAt: string;
 }
 
 /**
@@ -79,7 +99,10 @@ export function groupByPeriod<T extends MovementChallenge>(challenges: T[]): Cha
 }
 
 export const withoutProgress = (challenges: MovementChallenge[]): ChallengeProgress[] =>
-  challenges.map((challenge) => ({ ...challenge, progress: 0, todayMeters: 0, progressWithToday: 1, rewarded: false }));
+  challenges.map((challenge) => ({
+    ...challenge, progress: 0, todayMeters: 0, progressWithToday: 1, rewarded: false,
+    periodStart: "", claimed: false, claimable: false, claimExpiresAt: null,
+  }));
 
 const KINDS: ChallengeKind[] = ["distance", "passes", "long_pass", "streak"];
 const whole = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0);
@@ -91,7 +114,8 @@ export function parseChallenges(data: unknown): ChallengeProgress[] {
     const row = (item && typeof item === "object" ? item : {}) as {
       id?: unknown; title?: unknown; description?: unknown; period?: unknown; kind?: unknown; target?: unknown;
       min_meters?: unknown; reward_minutes?: unknown; progress?: unknown; today_meters?: unknown;
-      progress_with_today?: unknown; rewarded?: unknown;
+      progress_with_today?: unknown; rewarded?: unknown; period_start?: unknown; claimed?: unknown;
+      claimable?: unknown; claim_expires_at?: unknown;
     };
     const kind = KINDS.find((k) => k === row.kind);
     const period = row.period === "day" || row.period === "week" ? row.period : null;
@@ -110,8 +134,53 @@ export function parseChallenges(data: unknown): ChallengeProgress[] {
       todayMeters: whole(row.today_meters),
       progressWithToday: whole(row.progress_with_today),
       rewarded: row.rewarded === true,
+      periodStart: typeof row.period_start === "string" ? row.period_start : "",
+      claimed: row.claimed === true,
+      claimable: row.claimable === true && typeof row.period_start === "string",
+      claimExpiresAt: typeof row.claim_expires_at === "string" ? row.claim_expires_at : null,
     }];
   });
+}
+
+/** Reads movement_challenge_claims; rows that do not make sense are left out. */
+export function parseClaims(data: unknown): ChallengeClaim[] {
+  if (!Array.isArray(data)) return [];
+  return data.flatMap((item): ChallengeClaim[] => {
+    const row = (item && typeof item === "object" ? item : {}) as {
+      id?: unknown; title?: unknown; period?: unknown; period_start?: unknown; minutes?: unknown; expires_at?: unknown;
+    };
+    const period = row.period === "day" || row.period === "week" ? row.period : null;
+    if (typeof row.id !== "string" || typeof row.title !== "string" || !period || typeof row.period_start !== "string" || typeof row.expires_at !== "string") return [];
+    return [{ id: row.id, title: row.title, period, periodStart: row.period_start, minutes: whole(row.minutes), expiresAt: row.expires_at }];
+  });
+}
+
+/** What a Hämta button names: the challenge and its day or week. */
+export const claimKey = (claim: { id: string; periodStart: string }) => `${claim.id}:${claim.periodStart}`;
+
+/** How many challenges each group shows before "Visa alla". */
+export const CHALLENGES_SHOWN = 3;
+
+/**
+ * The order within a group: ready to claim first, then the ones still to do (in the database's
+ * order), then the done ones; "Visa alla" shows the rest.
+ */
+export function orderForList(challenges: ChallengeProgress[]): ChallengeProgress[] {
+  const rank = (challenge: ChallengeProgress) =>
+    challenge.claimable ? 0 : challenge.rewarded || isDone(challenge, challenge.progress) ? 2 : 1;
+  return challenges.map((challenge, index) => ({ challenge, index }))
+    .sort((a, b) => rank(a.challenge) - rank(b.challenge) || a.index - b.index)
+    .map(({ challenge }) => challenge);
+}
+
+/** "47 h kvar att hämta", "Mindre än en timme kvar att hämta". */
+export function claimTimeLeft(expiresAt: string | null, now = Date.now()): string | null {
+  if (!expiresAt) return null;
+  const ms = Date.parse(expiresAt) - now;
+  if (!Number.isFinite(ms)) return null;
+  if (ms <= 0) return "Tiden för att hämta har gått ut";
+  const hours = Math.floor(ms / 3_600_000);
+  return hours < 1 ? "Mindre än en timme kvar att hämta" : `${hours} h kvar att hämta`;
 }
 
 /** Progress with the running pass's GPS-confirmed meters added (it is saved when the pass ends). */

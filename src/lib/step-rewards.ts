@@ -110,15 +110,17 @@ const passResultSchema = z.object({
   balance: z.number().int(),
   // Challenges the pass completed (Lovable prompt 7); older databases leave these out.
   challenge_minutes: z.number().int().min(0).optional(),
-  challenges: z.array(z.object({ id: z.string(), title: z.string(), minutes: z.number().int().min(0) })).optional(),
+  // claim: the minutes wait until the child taps Hämta under Utmaningar (Lovable prompt 13).
+  challenges: z.array(z.object({ id: z.string(), title: z.string(), minutes: z.number().int().min(0), claim: z.boolean().optional() })).optional(),
 });
 
 export interface PassSaved {
   /** Minutes for the pass itself. */
   earnedMinutes: number;
-  /** Reward minutes for challenges this pass completed. */
+  /** Reward minutes given for challenges this pass completed (0 once they are claimed by hand, prompt 13). */
   challengeMinutes: number;
-  challenges: { id: string; title: string; minutes: number }[];
+  /** claim: the minutes are not given yet; the child taps Hämta under Utmaningar. */
+  challenges: { id: string; title: string; minutes: number; claim?: boolean | undefined }[];
   balance: number;
 }
 

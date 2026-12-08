@@ -20,8 +20,8 @@ import { AppScreen } from "@/components/layout/AppScreen";
 import { ActivitySummary } from "@/components/home/ActivitySummary";
 import { RewardScreen } from "@/components/RewardScreen";
 import { ChallengeList, PassChallenges } from "@/components/challenges/ChallengeList";
-import { useMovementChallenges } from "@/hooks/useMovementChallenges";
-import { completedByPass } from "@/lib/movement-challenges";
+import { ClaimExpiredError, claimMovementChallenge, useMovementChallenges } from "@/hooks/useMovementChallenges";
+import { claimKey, completedByPass } from "@/lib/movement-challenges";
 import { usePinnedChallenges } from "@/lib/pinned-challenges";
 import { TaskPicker } from "@/components/tasks/TaskPicker";
 import { TaskSession } from "@/components/tasks/TaskSession";
@@ -62,8 +62,8 @@ interface PassResult {
   verifiedSteps: number;
   /** Steps taken faster than 25 km/h, which earn nothing. */
   fastSteps: number;
-  /** Challenges this pass completed, with their reward minutes (included in minutes). */
-  challenges: { id: string; title: string; minutes: number }[];
+  /** Challenges this pass completed, with their reward minutes (in minutes, unless claim: then they wait for Hämta). */
+  challenges: { id: string; title: string; minutes: number; claim?: boolean | undefined }[];
 }
 
 /** What the child sees when the pass has no GPS. */
@@ -144,7 +144,31 @@ export default function Pass() {
   const { profile } = useAuth();
   const navigate = useNavigate();
   const { formula } = useMovementFormula();
-  const { challenges, ready: challengesReady, loading: challengesLoading, refresh: refreshChallenges } = useMovementChallenges();
+  const {
+    challenges, ready: challengesReady, loading: challengesLoading, refresh: refreshChallenges, claims, claimsReady,
+  } = useMovementChallenges();
+  const [claiming, setClaiming] = useState<string | null>(null);
+  // Hämta: the done challenge's minutes reach the balance now (Lovable prompt 13).
+  const claimChallenge = async (claim: { id: string; periodStart: string; title?: string }) => {
+    if (claiming) return;
+    setClaiming(claimKey(claim));
+    try {
+      const result = await claimMovementChallenge(claim);
+      if (result.already) toast("Minuterna är redan hämtade.");
+      else if (result.added >= result.minutes) toast.success(`+${result.added} min skärmtid`, { description: `Du har ${result.balance} min.` });
+      else if (result.added > 0) toast.success(`+${result.added} min skärmtid`, { description: "Mer får inte plats i dag, din förälders max per dag är nådd." });
+      else toast("Dagens max är nådd", { description: "Din förälder har satt ett max per dag, så minuterna fick inte plats." });
+    } catch (error) {
+      if (error instanceof ClaimExpiredError) toast.error("Tiden för att hämta har gått ut.", { description: "Minuterna kan hämtas i 48 timmar." });
+      else {
+        console.error("Error claiming challenge:", error);
+        toast.error("Kunde inte hämta minuterna. Försök igen.");
+      }
+    } finally {
+      setClaiming(null);
+      refreshChallenges();
+    }
+  };
   // Pinned challenges stay pinned after the pass ends, until the child unpins them.
   const { pinned, toggle: togglePin } = usePinnedChallenges(profile?.id);
 
@@ -171,9 +195,11 @@ export default function Pass() {
     for (const challenge of completedByPass(challenges, passMeters)) {
       if (announced.current.has(challenge.id)) continue;
       announced.current.add(challenge.id);
-      toast.success(`Utmaning avklarad: ${challenge.title}`, { description: `+${challenge.rewardMinutes} min när passet sparas.` });
+      toast.success(`Utmaning avklarad: ${challenge.title}`, {
+        description: claimsReady ? `Hämta ${challenge.rewardMinutes} min under Utmaningar när passet är sparat.` : `+${challenge.rewardMinutes} min när passet sparas.`,
+      });
     }
-  }, [view, challenges, passMeters]);
+  }, [view, challenges, passMeters, claimsReady]);
 
   const loadHistory = useCallback(async () => {
     if (!profile) return;
@@ -504,6 +530,7 @@ export default function Pass() {
               passMeters={passMeters}
               pinned={pinned}
               onTogglePin={togglePin}
+              claimsReady={claimsReady}
             />
           </div>
 
@@ -553,9 +580,14 @@ export default function Pass() {
                   <Trophy className="h-4 w-4 shrink-0 text-reward" aria-hidden="true" />
                   Utmaning klar: {challenge.title}
                 </span>
-                <span className="shrink-0 font-display font-bold tabular-nums text-reward">+{challenge.minutes} min</span>
+                <span className="shrink-0 font-display font-bold tabular-nums text-reward">
+                  {challenge.claim ? `${challenge.minutes} min att hämta` : `+${challenge.minutes} min`}
+                </span>
               </li>
             ))}
+            {result.challenges.some((challenge) => challenge.claim) && (
+              <li className="px-1 text-center text-sm text-muted-foreground">Tryck på Hämta under Utmaningar på Tjäna för att få minuterna.</li>
+            )}
           </ul>
         )}
         balance={result.balance}
@@ -606,7 +638,17 @@ export default function Pass() {
             </Button>
           </section>
 
-          <ChallengeList challenges={challenges} ready={challengesReady} loading={challengesLoading} pinned={pinned} onTogglePin={togglePin} />
+          <ChallengeList
+            challenges={challenges}
+            ready={challengesReady}
+            loading={challengesLoading}
+            pinned={pinned}
+            onTogglePin={togglePin}
+            claims={claims}
+            claimsReady={claimsReady}
+            onClaim={(claim) => void claimChallenge(claim)}
+            claiming={claiming}
+          />
 
           <section aria-labelledby="history-heading" className="space-y-3">
             <div className="flex items-baseline justify-between gap-3">
