@@ -50,6 +50,10 @@ vi.mock('@/hooks/useMovementChallenges', () => ({
   useMovementChallenges: () => ({ challenges: mocks.challenges, ready: true, loading: false, refresh: mocks.refreshChallenges }),
 }));
 // 200 steps = 1 point, 1 km = 2 points, at most 30 min from everyday steps (200 steps a minute).
+vi.mock('@/lib/memory/rewards', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/memory/rewards')>()),
+  loadMemoryStatus: async () => null,
+}));
 vi.mock('@/hooks/useMovementFormula', () => ({
   useMovementFormula: () => ({ formula: { age: null, stepsPerMinute: 200, minutesPerKm: 2, dailyStepsMaxMinutes: 30 } }),
 }));
@@ -194,14 +198,14 @@ it('explains a round the database refuses because the parent changed the level',
   expect(await screen.findByText('Din förälder har ändrat nivån')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Försök igen' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Tillbaka' }));
-  expect(await screen.findByRole('heading', { name: 'Välj ämne' })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'Skolämnen' })).toBeInTheDocument();
 });
 
 it('lets the child switch to the Uppgifter part', () => {
   render(<Pass />);
   expect(screen.getByRole('tab', { name: /Rörelse/ })).toHaveAttribute('aria-selected', 'true');
   fireEvent.mouseDown(screen.getByRole('tab', { name: /Uppgifter/ }));
-  expect(screen.getByRole('heading', { name: 'Välj ämne' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Skolämnen' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Starta pass' })).not.toBeInTheDocument();
 });
 
@@ -209,7 +213,7 @@ it('opens the Uppgifter part directly from a ?del=uppgifter link on Hem', () => 
   mocks.search = 'del=uppgifter';
   render(<Pass />);
   expect(screen.getByRole('tab', { name: /Uppgifter/ })).toHaveAttribute('aria-selected', 'true');
-  expect(screen.getByRole('heading', { name: 'Välj ämne' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Skolämnen' })).toBeInTheDocument();
 });
 
 it('starts a round of five questions from a subject and saves it once at the end', async () => {

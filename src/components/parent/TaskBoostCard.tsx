@@ -1,5 +1,5 @@
 import { useEffect, useState, type ComponentType } from "react";
-import { BookOpen, Brain, Calculator, Languages, Loader2 } from "lucide-react";
+import { BookOpen, Brain, Calculator, Languages, Lightbulb, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
 import { loadScreenTimeSettings, missingInDatabase, setTaskBoosts, setTaskLevel } from "@/lib/daily-screen-time";
@@ -11,8 +11,9 @@ const ICONS: Record<Subject, ComponentType<{ className?: string }>> = {
   matte: Calculator,
   svenska: BookOpen,
   engelska: Languages,
+  fragesport: Lightbulb,
 };
-const ORDER: Subject[] = ["matte", "svenska", "engelska"];
+const ORDER: Subject[] = ["matte", "svenska", "engelska", "fragesport"];
 const LEVEL_CHOICES: (Level | null)[] = [null, 1, 2, 3];
 
 /**

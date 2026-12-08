@@ -1,4 +1,5 @@
-export type Subject = "matte" | "svenska" | "engelska";
+/** School subjects plus Frågesport, which is played and saved the same way (IQ-träning). */
+export type Subject = "matte" | "svenska" | "engelska" | "fragesport";
 export type Level = 1 | 2 | 3;
 export type Rng = () => number;
 
@@ -17,7 +18,25 @@ export const SUBJECTS: Record<Subject, { title: string; description: string }> =
   matte: { title: "Matte", description: "Räkna och lös problem" },
   svenska: { title: "Svenska", description: "Stavning, ord och grammatik" },
   engelska: { title: "Engelska", description: "Glosor och grammatik" },
+  fragesport: { title: "Frågesport", description: "Biologi, historia, geografi och mer" },
 };
+
+/** The academic part of Uppgifter ("Skolämnen"); Frågesport belongs to IQ-träning. */
+export const SCHOOL_SUBJECTS: readonly Subject[] = ["matte", "svenska", "engelska"];
+
+export const isSubject = (value: unknown): value is Subject =>
+  value === "matte" || value === "svenska" || value === "engelska" || value === "fragesport";
+
+/**
+ * The level that fits a child's age, from the grades each level is written for: 8–10 years Lätt
+ * (åk 2–4), 11–13 Mellan (åk 5–7), 14 and older Svår. An unknown age gets Mellan.
+ */
+export function levelForAge(age: number | null): Level {
+  if (age === null) return 2;
+  if (age <= 10) return 1;
+  if (age <= 13) return 2;
+  return 3;
+}
 
 export const LEVELS: Record<Level, { title: string; grades: string }> = {
   1: { title: "Lätt", grades: "åk 2–4" },

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { untypedFrom, untypedRpc } from "@/lib/untyped-db";
-import type { Level, Subject } from "@/lib/tasks/questions";
+import { isSubject, type Level, type Subject } from "@/lib/tasks/questions";
 
 /**
  * The parent's screen-time rules for a child, kept by the database:
@@ -161,7 +161,7 @@ export async function loadScreenTimeSettings(childId: string): Promise<ScreenTim
   if (error) throw error;
   const row = (data ?? {}) as { minutes?: unknown; max_daily_minutes?: unknown; boosted_subjects?: unknown; task_level?: unknown };
   const boosted = Array.isArray(row.boosted_subjects)
-    ? row.boosted_subjects.filter((s): s is Subject => s === "matte" || s === "svenska" || s === "engelska")
+    ? row.boosted_subjects.filter(isSubject)
     : [];
   return {
     base: isDailyLevel(row.minutes) ? row.minutes : 0,

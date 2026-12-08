@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
 import { untypedFrom } from "@/lib/untyped-db";
-import { buildRound, type Level, type Rng, type Subject, type TaskQuestion } from "./questions";
+import { buildRound, isSubject, type Level, type Rng, type Subject, type TaskQuestion } from "./questions";
+import { createQuizRound } from "./fragesport";
 import { MATH } from "./math";
 import { SWEDISH } from "./svenska";
 import { ENGLISH } from "./engelska";
@@ -18,7 +19,9 @@ export const minutesPerCorrect = (boosted: boolean) => (boosted ? BOOSTED_MINUTE
 
 const GENERATORS = { matte: MATH, svenska: SWEDISH, engelska: ENGLISH } as const;
 
+/** A round of the subject's questions; Frågesport takes questions from its library not asked yet. */
 export function createTaskRound(subject: Subject, level: Level, rng: Rng = Math.random): TaskQuestion[] {
+  if (subject === "fragesport") return createQuizRound(level, TASK_ROUND_SIZE, rng);
   return buildRound(GENERATORS[subject][level], TASK_ROUND_SIZE, rng);
 }
 
@@ -65,6 +68,8 @@ export async function completeTaskRound(round: {
   });
   if (error) {
     if (/Level locked/i.test(error.message)) throw new TaskLevelLockedError();
+    // Before Lovable prompt 12 the database knows only the school subjects.
+    if (round.subject === "fragesport" && /Invalid task round/i.test(error.message)) throw new QuizNotReadyError();
     throw error;
   }
   const saved = resultSchema.parse(data);
@@ -97,6 +102,14 @@ export async function loadTaskProgressToday(profileId: string): Promise<TaskProg
   );
 }
 
+/** Frågesport before the database has it (Lovable prompt 12): the round cannot be saved. */
+export class QuizNotReadyError extends Error {
+  constructor() {
+    super("Frågesporten är inte aktiverad i databasen än.");
+    this.name = "QuizNotReadyError";
+  }
+}
+
 /** The parent locked another level while the round was played; the round is not saved. */
 export class TaskLevelLockedError extends Error {
   constructor() {
@@ -118,7 +131,7 @@ export async function loadTaskSettings(profileId: string): Promise<TaskSettings>
   if (error) return { boosted: [], lockedLevel: null };
   const row = (data ?? {}) as { boosted_subjects?: unknown; task_level?: unknown };
   const boosted = Array.isArray(row.boosted_subjects)
-    ? row.boosted_subjects.filter((subject): subject is Subject => subject === "matte" || subject === "svenska" || subject === "engelska")
+    ? row.boosted_subjects.filter(isSubject)
     : [];
   const level = row.task_level;
   return { boosted, lockedLevel: level === 1 || level === 2 || level === 3 ? level : null };

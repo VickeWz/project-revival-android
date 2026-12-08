@@ -25,8 +25,11 @@ import { completedByPass } from "@/lib/movement-challenges";
 import { usePinnedChallenges } from "@/lib/pinned-challenges";
 import { TaskPicker } from "@/components/tasks/TaskPicker";
 import { TaskSession } from "@/components/tasks/TaskSession";
+import { MemorySession } from "@/components/memory/MemorySession";
+import { EXERCISE_INFO, exerciseForDay, startDifficulty, stockholmDay } from "@/lib/memory/exercises";
+import { loadMemoryStatus, type MemoryStatus } from "@/lib/memory/rewards";
 import { loadTaskProgressToday, loadTaskSettings, minutesPerCorrect, type TaskProgress } from "@/lib/tasks/rewards";
-import type { Level, Subject } from "@/lib/tasks/questions";
+import { levelForAge, type Level, type Subject } from "@/lib/tasks/questions";
 import { format } from "date-fns";
 import { healthAppName } from "@/lib/platform";
 
@@ -119,6 +122,9 @@ export default function Pass() {
   const [taskSubject, setTaskSubject] = useState<Subject | null>(null);
   const [taskProgress, setTaskProgress] = useState<TaskProgress | null>(null);
   const [boostedSubjects, setBoostedSubjects] = useState<Subject[]>([]);
+  /** Minnesträning (IQ-träning): open in focus mode, and today's record and minutes from it. */
+  const [memoryOpen, setMemoryOpen] = useState(false);
+  const [memoryStatus, setMemoryStatus] = useState<MemoryStatus | null>(null);
   // A level a parent locked the tasks to; the child's own choice applies when there is none.
   const [lockedLevel, setLockedLevel] = useState<Level | null>(null);
   const [taskSettingsVersion, setTaskSettingsVersion] = useState(0);
@@ -188,6 +194,7 @@ export default function Pass() {
     if (!profile?.id) return;
     let cancelled = false;
     void loadTaskProgressToday(profile.id).then((progress) => { if (!cancelled) setTaskProgress(progress); });
+    void loadMemoryStatus().then((status) => { if (!cancelled) setMemoryStatus(status); });
     void loadTaskSettings(profile.id).then((settings) => {
       if (cancelled) return;
       setBoostedSubjects(settings.boosted);
@@ -196,6 +203,10 @@ export default function Pass() {
     return () => { cancelled = true; };
   }, [profile?.id, taskSettingsVersion]);
   const playLevel: Level = lockedLevel ?? taskLevel;
+  // Frågesport is played on the level for the child's age, unless a parent locked one.
+  const quizLevel: Level = lockedLevel ?? levelForAge(formula.age);
+  const memoryDay = stockholmDay();
+  const todayExercise = exerciseForDay(memoryDay);
 
   const changeTaskLevel = (level: Level) => {
     setTaskLevel(level);
@@ -362,13 +373,32 @@ export default function Pass() {
     }
   }, [session, profile, loadHistory, refreshChallenges]);
 
+  // Minnesträning: the day's exercise in focus mode.
+  if (memoryOpen) {
+    return (
+      <MemorySession
+        key={memoryDay}
+        exercise={todayExercise}
+        start={startDifficulty(formula.age, memoryStatus?.best[todayExercise] ?? 0)}
+        recordBefore={memoryStatus?.record ?? 0}
+        onExit={() => { setMemoryOpen(false); setTaskSettingsVersion((version) => version + 1); }}
+        onSaved={(saved) => setMemoryStatus((status) => ({
+          record: saved.record,
+          todayMinutes: saved.todayMinutes,
+          best: { ...(status?.best ?? {}), [todayExercise]: Math.max(status?.best[todayExercise] ?? 0, saved.sequences) },
+        }))}
+      />
+    );
+  }
+
   // A round of tasks: focus mode like an active pass.
   if (taskSubject) {
+    const level = taskSubject === "fragesport" ? quizLevel : playLevel;
     return (
       <TaskSession
-        key={`${taskSubject}-${playLevel}`}
+        key={`${taskSubject}-${level}`}
         subject={taskSubject}
-        level={playLevel}
+        level={level}
         onExit={() => { setTaskSubject(null); setTaskSettingsVersion((version) => version + 1); }}
         rate={minutesPerCorrect(boostedSubjects.includes(taskSubject))}
         onSaved={(saved) => setTaskProgress({ minutes: saved.todayMinutes, answers: saved.todayAnswers })}
@@ -610,7 +640,17 @@ export default function Pass() {
         </TabsContent>
 
         <TabsContent value="uppgifter" className="mt-6">
-          <TaskPicker level={playLevel} lockedLevel={lockedLevel} onLevelChange={changeTaskLevel} progress={taskProgress} boosted={boostedSubjects} onStart={setTaskSubject} />
+          <TaskPicker
+            level={playLevel}
+            lockedLevel={lockedLevel}
+            onLevelChange={changeTaskLevel}
+            progress={taskProgress}
+            boosted={boostedSubjects}
+            onStart={setTaskSubject}
+            quizLevel={quizLevel}
+            memory={{ title: EXERCISE_INFO[todayExercise].title, record: memoryStatus?.record ?? 0, minutes: memoryStatus?.todayMinutes ?? 0 }}
+            onStartMemory={() => setMemoryOpen(true)}
+          />
         </TabsContent>
       </Tabs>
     </AppScreen>
