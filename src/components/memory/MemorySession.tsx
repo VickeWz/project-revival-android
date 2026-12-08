@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type ComponentType } from "react";
 import {
   Anchor, Apple, ArrowDown, ArrowDownLeft, ArrowDownRight, ArrowLeft, ArrowRight, ArrowUp, ArrowUpLeft, ArrowUpRight,
-  Bell, Bike, Bird, BrainCircuit, Car, Cat, Circle, Cloud, Delete, Dog, Fish, Flower2, Gift, Heart, Home, Key, Loader2,
-  Moon, Music, Plane, Rocket, Square, Star, Sun, TreePine, Triangle, Trophy, Umbrella, X,
+  Bell, Bike, Bird, BrainCircuit, Car, Cat, Cloud, Delete, Dog, Fish, Flower2, Gift, Heart, Home, Key, Loader2,
+  Moon, Music, Plane, Rocket, Star, Sun, TreePine, Trophy, Umbrella, X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { RewardScreen } from "@/components/RewardScreen";
@@ -20,8 +20,7 @@ import type { Rng } from "@/lib/tasks/questions";
 const ICONS: Record<string, ComponentType<{ className?: string; strokeWidth?: number }>> = {
   sun: Sun, moon: Moon, star: Star, heart: Heart, car: Car, house: Home, tree: TreePine, fish: Fish, bird: Bird,
   apple: Apple, bike: Bike, cloud: Cloud, umbrella: Umbrella, key: Key, bell: Bell, music: Music, flower: Flower2,
-  gift: Gift, rocket: Rocket, anchor: Anchor, plane: Plane, cat: Cat, dog: Dog, trophy: Trophy, circle: Circle,
-  triangle: Triangle, square: Square, "arrow-up": ArrowUp, "arrow-right": ArrowRight, "arrow-down": ArrowDown,
+  gift: Gift, rocket: Rocket, anchor: Anchor, plane: Plane, cat: Cat, dog: Dog, trophy: Trophy, "arrow-up": ArrowUp, "arrow-right": ArrowRight, "arrow-down": ArrowDown,
   "arrow-left": ArrowLeft, "arrow-up-right": ArrowUpRight, "arrow-down-right": ArrowDownRight,
   "arrow-down-left": ArrowDownLeft, "arrow-up-left": ArrowUpLeft,
 };
@@ -33,15 +32,13 @@ const RIGHT_MS = 900;
 type Phase = "intro" | "show" | "answer" | "right" | "over";
 type SaveState = "idle" | "saving" | "error" | "unavailable";
 
-/** A token as the child sees it: a colour, a picture, a digit or a word, with its name. */
+/** A token as the child sees it: a colour, a picture or a word, with its name. */
 function TokenFace({ token, lit = false, large = false }: { token: MemoryToken; lit?: boolean; large?: boolean }) {
   const Icon = token.icon ? ICONS[token.icon] : undefined;
   return (
     <span className="flex flex-col items-center justify-center gap-1.5">
-      {token.text ? (
-        <span className={cn("font-display font-bold tabular-nums", large ? "text-4xl" : "text-3xl")}>{token.text}</span>
-      ) : Icon ? (
-        <Icon className={cn(large ? "h-10 w-10" : "h-8 w-8", token.color && "fill-current")} strokeWidth={2} />
+      {Icon ? (
+        <Icon className={large ? "h-10 w-10" : "h-8 w-8"} strokeWidth={2} />
       ) : token.color ? (
         <span
           aria-hidden="true"
@@ -50,47 +47,11 @@ function TokenFace({ token, lit = false, large = false }: { token: MemoryToken; 
         />
       ) : null}
       {/* Arrows speak for themselves (the button still has the name); everything else shows its name. */}
-      {!token.text && !token.icon?.startsWith("arrow-") && (
+      {!token.icon?.startsWith("arrow-") && (
         <span className={cn("text-sm font-semibold", !Icon && !token.color && "text-lg")}>{token.label}</span>
       )}
     </span>
   );
-}
-
-/** Plays a short tone; false when the phone gives no audio (then the pads light up instead). */
-function useTone() {
-  const context = useRef<AudioContext | null>(null);
-  const unlock = useCallback(() => {
-    try {
-      const Audio = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-      if (!Audio) return false;
-      context.current ??= new Audio();
-      void context.current.resume?.();
-      return true;
-    } catch {
-      return false;
-    }
-  }, []);
-  const play = useCallback((frequency: number, ms = FLASH_MS) => {
-    const audio = context.current;
-    if (!audio) return;
-    try {
-      const oscillator = audio.createOscillator();
-      const gain = audio.createGain();
-      oscillator.type = "sine";
-      oscillator.frequency.value = frequency;
-      gain.gain.setValueAtTime(0.0001, audio.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.3, audio.currentTime + 0.03);
-      gain.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + ms / 1000);
-      oscillator.connect(gain).connect(audio.destination);
-      oscillator.start();
-      oscillator.stop(audio.currentTime + ms / 1000 + 0.05);
-    } catch {
-      // No sound this time.
-    }
-  }, []);
-  useEffect(() => () => { void context.current?.close?.(); }, []);
-  return { unlock, play };
 }
 
 const sameSet = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((value) => b.includes(value));
@@ -112,7 +73,6 @@ export function MemorySession({ exercise, start, recordBefore, onExit, onSaved, 
   rng?: Rng;
 }) {
   const info = EXERCISE_INFO[exercise];
-  const { unlock, play: playTone } = useTone();
   const [phase, setPhase] = useState<Phase>("intro");
   const [trial, setTrial] = useState<MemoryTrial | null>(null);
   const [sequences, setSequences] = useState(0);
@@ -126,7 +86,6 @@ export function MemorySession({ exercise, start, recordBefore, onExit, onSaved, 
   const [playRecord, setPlayRecord] = useState(recordBefore);
   const [saved, setSaved] = useState<MemorySaveResult | null>(null);
   const [saveState, setSaveState] = useState<SaveState>("idle");
-  const [audioOk, setAudioOk] = useState(true);
   const playRef = useRef<{ id: string; startedAt: Date } | null>(null);
   const saving = useRef<Promise<void>>(Promise.resolve());
 
@@ -141,7 +100,6 @@ export function MemorySession({ exercise, start, recordBefore, onExit, onSaved, 
   }, [exercise, start, rng]);
 
   const begin = () => {
-    setAudioOk(exercise !== "ljud" || unlock());
     playRef.current = { id: crypto.randomUUID(), startedAt: new Date() };
     setPlayRecord(Math.max(record, saved?.record ?? 0));
     setSequences(0);
@@ -171,19 +129,16 @@ export function MemorySession({ exercise, start, recordBefore, onExit, onSaved, 
     });
   }, [exercise, onSaved]);
 
-  // Showing a sequence: one token at a time (or as sounds), or everything at once.
+  // Showing a sequence: one token or square at a time, or everything at once.
   useEffect(() => {
     if (phase !== "show" || !trial) return;
     const timers: number[] = [];
     const later = (ms: number, run: () => void) => timers.push(window.setTimeout(run, ms));
-    const items = trial.type === "order" && trial.present !== "all" ? trial.tokens.length
+    const items = trial.type === "order" ? trial.tokens.length
       : trial.type === "grid" && trial.ordered ? trial.cells.length : 0;
     if (items > 0) {
       for (let i = 0; i < items; i++) {
-        later(LEAD_MS + i * (FLASH_MS + FLASH_GAP_MS), () => {
-          setStep(i);
-          if (trial.type === "order" && trial.present === "sound") playTone(trial.tokens[i]!.tone ?? 440);
-        });
+        later(LEAD_MS + i * (FLASH_MS + FLASH_GAP_MS), () => setStep(i));
         later(LEAD_MS + i * (FLASH_MS + FLASH_GAP_MS) + FLASH_MS, () => setStep(null));
       }
       later(LEAD_MS + showDuration(trial), () => setPhase("answer"));
@@ -192,7 +147,7 @@ export function MemorySession({ exercise, start, recordBefore, onExit, onSaved, 
       later(LEAD_MS / 2 + showDuration(trial), () => { setVisible(false); setPhase("answer"); });
     }
     return () => timers.forEach((timer) => window.clearTimeout(timer));
-  }, [phase, trial, playTone]);
+  }, [phase, trial]);
 
   useEffect(() => {
     if (phase !== "right") return;
@@ -215,7 +170,6 @@ export function MemorySession({ exercise, start, recordBefore, onExit, onSaved, 
 
   const tapPad = (token: MemoryToken) => {
     if (phase !== "answer" || trial?.type !== "order") return;
-    if (token.tone) playTone(token.tone, 300);
     flashTap(token.id);
     const expected = trial.tokens[entered.length];
     if (token.id !== expected?.id) { fail(); return; }
@@ -352,7 +306,7 @@ export function MemorySession({ exercise, start, recordBefore, onExit, onSaved, 
   const gained = memoryMinutes(playRecord, sequences) - memoryMinutes(playRecord, sequences - 1);
   const status = phase === "right"
     ? `Rätt!${gained > 0 ? ` +${gained} min` : ""}`
-    : showing ? (trial.type === "order" && trial.present === "sound" ? "Lyssna…" : "Titta noga…") : "Din tur!";
+    : showing ? "Titta noga…" : "Din tur!";
 
   return (
     <div className="flex min-h-screen flex-col bg-background">
@@ -375,37 +329,26 @@ export function MemorySession({ exercise, start, recordBefore, onExit, onSaved, 
 
         <div className="mt-6 flex flex-1 flex-col justify-center">
           {trial.type === "order" && (
-            trial.present === "all" && showing ? (
-              <ul className="flex flex-wrap justify-center gap-3" aria-label="Kom ihåg i den här ordningen">
-                {visible && trial.tokens.map((token, i) => (
-                  <li key={`${token.id}-${i}`} className="flex min-h-20 min-w-16 items-center justify-center rounded-2xl border border-border bg-card p-2" style={token.color && !token.text && !token.icon ? undefined : { color: token.color }}>
-                    <TokenFace token={token} />
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <div className={cn("grid gap-3", trial.pads.length > 6 ? "grid-cols-4" : trial.pads.length > 4 ? "grid-cols-3" : "grid-cols-2")}>
-                {trial.pads.map((pad) => {
-                  const lit = (showing && step !== null && trial.tokens[step]?.id === pad.id && (trial.present !== "sound" || !audioOk)) || tapped === pad.id;
-                  return (
-                    <button
-                      key={pad.id}
-                      type="button"
-                      onClick={() => tapPad(pad)}
-                      disabled={phase !== "answer"}
-                      aria-label={pad.label}
-                      className={cn(
-                        "flex min-h-24 items-center justify-center rounded-3xl border-2 bg-card p-3 transition-all disabled:cursor-default",
-                        lit ? "scale-105 border-primary shadow-lg" : "border-border",
-                      )}
-                      style={pad.icon || pad.text ? { color: pad.color } : undefined}
-                    >
-                      <TokenFace token={pad} lit={lit} />
-                    </button>
-                  );
-                })}
-              </div>
-            )
+            <div className={cn("grid gap-3", trial.pads.length > 6 ? "grid-cols-4" : trial.pads.length > 4 ? "grid-cols-3" : "grid-cols-2")}>
+              {trial.pads.map((pad) => {
+                const lit = (showing && step !== null && trial.tokens[step]?.id === pad.id) || tapped === pad.id;
+                return (
+                  <button
+                    key={pad.id}
+                    type="button"
+                    onClick={() => tapPad(pad)}
+                    disabled={phase !== "answer"}
+                    aria-label={pad.label}
+                    className={cn(
+                      "flex min-h-24 items-center justify-center rounded-3xl border-2 bg-card p-3 transition-all disabled:cursor-default",
+                      lit ? "scale-105 border-primary shadow-lg" : "border-border",
+                    )}
+                  >
+                    <TokenFace token={pad} lit={lit} />
+                  </button>
+                );
+              })}
+            </div>
           )}
 
           {trial.type === "digits" && (
@@ -533,9 +476,6 @@ export function MemorySession({ exercise, start, recordBefore, onExit, onSaved, 
           )}
         </div>
 
-        {exercise === "ljud" && !audioOk && (
-          <p className="mt-4 text-center text-xs text-muted-foreground">Telefonen spelar inget ljud här, så knapparna lyser i stället.</p>
-        )}
         {saveState === "unavailable" && (
           <p className="mt-4 text-center text-xs text-muted-foreground">Minnesträningen ger inte skärmtid förrän den är aktiverad.</p>
         )}

@@ -1,9 +1,10 @@
 import { int, pick, sample, shuffle, type Rng } from "@/lib/tasks/questions";
 
 /**
- * Minnesträning (IQ-träning): ten kinds of memory exercise, one a day for everyone, in this order.
+ * Minnesträning (IQ-träning): eight kinds of memory exercise, one a day for everyone, in this order.
  * A play is a run of sequences that gets one step harder after each one the child gets right, and
- * ends at the first mistake. Keep the ids in line with save_memory_round in the database.
+ * ends at the first mistake. Every id must be one save_memory_round accepts in the database (it also
+ * accepts "ljud" and "kombinationer", which the family chose to leave out).
  */
 export const MEMORY_EXERCISES = [
   "farger",
@@ -11,10 +12,8 @@ export const MEMORY_EXERCISES = [
   "monster",
   "ord",
   "positioner",
-  "ljud",
   "objekt",
   "riktningar",
-  "kombinationer",
   "saknas",
 ] as const;
 export type MemoryExercise = (typeof MEMORY_EXERCISES)[number];
@@ -29,10 +28,8 @@ export const EXERCISE_INFO: Record<MemoryExercise, { title: string; instruction:
   monster: { title: "Mönsterminne", instruction: "Några rutor fylls i. Kom ihåg mönstret och fyll i samma rutor." },
   ord: { title: "Ordminne", instruction: "Läs orden och kom ihåg dem. Välj sedan alla ord du såg." },
   positioner: { title: "Positionsminne", instruction: "Rutor lyser upp en i taget. Tryck på samma rutor i samma ordning." },
-  ljud: { title: "Ljudminne", instruction: "Lyssna på tonerna. Tryck sedan på knapparna i samma ordning. Slå på ljudet!" },
   objekt: { title: "Objektminne", instruction: "Titta på sakerna en kort stund. Välj sedan alla saker du såg." },
   riktningar: { title: "Riktningsminne", instruction: "Pilarna visas en i taget. Tryck på pilarna i samma ordning." },
-  kombinationer: { title: "Kombinationsminne", instruction: "Kom ihåg färgerna, siffrorna och formerna i ordning. Tryck sedan på dem i samma ordning." },
   saknas: { title: "Vad saknas?", instruction: "Titta på sakerna. En av dem försvinner. Vilken?" },
 };
 
@@ -60,23 +57,19 @@ export function startDifficulty(age: number | null, best: number): number {
 /** How hard sequence number `sequence` (1, 2, …) of a play is. */
 export const difficultyFor = (start: number, sequence: number) => Math.min(MAX_DIFFICULTY, start + Math.max(0, sequence - 1));
 
-/** Something to remember: a colour, digit, word, picture, arrow or tone. */
+/** Something to remember: a colour, word, picture or arrow. */
 export interface MemoryToken {
   id: string;
   label: string;
-  /** A colour to paint it in (colours, tones, combinations). */
+  /** A colour to paint it in (colours). */
   color?: string;
-  /** A picture by name (objects, arrows, shapes); MemorySession draws it. */
+  /** A picture by name (objects, arrows); MemorySession draws it. */
   icon?: string;
-  /** Big text to show (digits). */
-  text?: string;
-  /** Frequency in Hz (tones). */
-  tone?: number;
 }
 
 export type MemoryTrial =
-  /** Repeat the tokens in order on the pads; shown one at a time (flash), all at once, or as sounds. */
-  | { type: "order"; tokens: MemoryToken[]; pads: MemoryToken[]; present: "flash" | "all" | "sound"; showMs: number }
+  /** Repeat the tokens in order on the pads; they light up one at a time. */
+  | { type: "order"; tokens: MemoryToken[]; pads: MemoryToken[]; showMs: number }
   /** Type the digits in order. */
   | { type: "digits"; digits: string; showMs: number }
   /** Cells of a size × size grid: tap the same ones (in the same order when `ordered`). */
@@ -97,15 +90,6 @@ const COLORS: MemoryToken[] = [
   { id: "gul", label: "Gul", color: "#F2C94C" },
   { id: "lila", label: "Lila", color: "#8E6CEF" },
   { id: "orange", label: "Orange", color: "#F2994A" },
-];
-
-const TONES: MemoryToken[] = [
-  { id: "ton-c", label: "1", color: "#E5484D", tone: 261.63 },
-  { id: "ton-e", label: "2", color: "#2F80ED", tone: 329.63 },
-  { id: "ton-g", label: "3", color: "#2FA66A", tone: 392.0 },
-  { id: "ton-c2", label: "4", color: "#F2C94C", tone: 523.25 },
-  { id: "ton-d", label: "5", color: "#8E6CEF", tone: 293.66 },
-  { id: "ton-a", label: "6", color: "#F2994A", tone: 440.0 },
 ];
 
 const ARROWS: MemoryToken[] = [
@@ -135,13 +119,6 @@ const WORDS = [
   "drake", "pirat", "skatt", "tält",
 ].map((word) => ({ id: `ord-${word}`, label: word }));
 
-const SHAPES: MemoryToken[] = [
-  { id: "form-stjarna", label: "Stjärna", icon: "star" },
-  { id: "form-cirkel", label: "Cirkel", icon: "circle" },
-  { id: "form-triangel", label: "Triangel", icon: "triangle" },
-  { id: "form-kvadrat", label: "Kvadrat", icon: "square" },
-];
-
 /** A run of `length` tokens from `pool`, never the same one twice in a row. */
 function run(rng: Rng, pool: readonly MemoryToken[], length: number): MemoryToken[] {
   const tokens: MemoryToken[] = [];
@@ -159,7 +136,7 @@ export function createTrial(exercise: MemoryExercise, difficulty: number, rng: R
   switch (exercise) {
     case "farger": {
       const pads = COLORS.slice(0, d < 4 ? 4 : 6);
-      return { type: "order", tokens: run(rng, pads, 3 + d), pads, present: "flash", showMs: 0 };
+      return { type: "order", tokens: run(rng, pads, 3 + d), pads, showMs: 0 };
     }
     case "siffror": {
       const length = Math.min(12, 3 + d);
@@ -187,10 +164,6 @@ export function createTrial(exercise: MemoryExercise, difficulty: number, rng: R
       }
       return { type: "grid", size, cells, ordered: true, showMs: 0 };
     }
-    case "ljud": {
-      const pads = TONES.slice(0, d < 6 ? 4 : 6);
-      return { type: "order", tokens: run(rng, pads, 3 + d), pads, present: "sound", showMs: 0 };
-    }
     case "objekt": {
       const count = Math.min(3 + d, 10);
       const tokens = sample(rng, OBJECTS, count);
@@ -199,15 +172,7 @@ export function createTrial(exercise: MemoryExercise, difficulty: number, rng: R
     }
     case "riktningar": {
       const pads = ARROWS.slice(0, d < 5 ? 4 : 8);
-      return { type: "order", tokens: run(rng, pads, 3 + d), pads, present: "flash", showMs: 0 };
-    }
-    case "kombinationer": {
-      const length = Math.min(2 + d, 10);
-      const digits = sample(rng, ["1", "2", "3", "4", "5", "6", "7", "8", "9"], 4)
-        .sort()
-        .map((digit) => ({ id: `siffra-${digit}`, label: digit, text: digit }));
-      const pads = [...COLORS.slice(0, 4), ...digits, ...SHAPES];
-      return { type: "order", tokens: run(rng, pads, length), pads, present: "all", showMs: 1500 + 1100 * length };
+      return { type: "order", tokens: run(rng, pads, 3 + d), pads, showMs: 0 };
     }
     case "saknas": {
       const count = Math.min(4 + d, 12);
@@ -222,7 +187,7 @@ export function createTrial(exercise: MemoryExercise, difficulty: number, rng: R
 
 /** How long the trial is shown before the child answers. */
 export function showDuration(trial: MemoryTrial): number {
-  if (trial.type === "order" && trial.present !== "all") return trial.tokens.length * (FLASH_MS + FLASH_GAP_MS);
+  if (trial.type === "order") return trial.tokens.length * (FLASH_MS + FLASH_GAP_MS);
   if (trial.type === "grid" && trial.ordered) return trial.cells.length * (FLASH_MS + FLASH_GAP_MS);
   return trial.showMs;
 }

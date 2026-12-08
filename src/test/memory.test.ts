@@ -26,8 +26,11 @@ function lengthOf(trial: MemoryTrial): number {
 }
 
 describe("the day's exercise", () => {
-  it("has ten kinds, each with a name and child-friendly instructions", () => {
-    expect(MEMORY_EXERCISES).toHaveLength(10);
+  it("has eight kinds, each with a name and child-friendly instructions", () => {
+    expect(MEMORY_EXERCISES).toHaveLength(8);
+    // The family left these out; the database still accepts them.
+    expect(MEMORY_EXERCISES).not.toContain("ljud");
+    expect(MEMORY_EXERCISES).not.toContain("kombinationer");
     expect(unique([...MEMORY_EXERCISES])).toBe(true);
     for (const exercise of MEMORY_EXERCISES) {
       expect(EXERCISE_INFO[exercise].title.length).toBeGreaterThan(0);
@@ -35,11 +38,11 @@ describe("the day's exercise", () => {
     }
   });
 
-  it("changes every day and comes back after ten days", () => {
-    const days = Array.from({ length: 10 }, (_, i) => new Date(Date.UTC(2026, 11, 8 + i)).toISOString().slice(0, 10));
+  it("changes every day and comes back after eight days", () => {
+    const days = Array.from({ length: 8 }, (_, i) => new Date(Date.UTC(2026, 11, 8 + i)).toISOString().slice(0, 10));
     const exercises = days.map(exerciseForDay);
     expect(unique(exercises)).toBe(true);
-    expect(exerciseForDay("2026-12-18")).toBe(exerciseForDay("2026-12-08"));
+    expect(exerciseForDay("2026-12-16")).toBe(exerciseForDay("2026-12-08"));
     expect(exerciseForDay("2026-12-08")).toBe(exerciseForDay("2026-12-08"));
   });
 });
