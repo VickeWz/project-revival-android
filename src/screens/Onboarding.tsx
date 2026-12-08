@@ -42,7 +42,7 @@ const childSteps = (): Step[] => [
   {
     icon: <Trophy className="h-8 w-8" />,
     title: "Utmaningar och uppgifter",
-    description: "Klara utmaningar under Tjäna för extra minuter, eller svara på frågor i matte, svenska och engelska.",
+    description: "Klara utmaningar under Tjäna och hämta minuterna, svara på frågor i matte, svenska och engelska, eller träna minnet i IQ-träning.",
     color: "gradient-reward",
   },
   {
@@ -130,21 +130,19 @@ export default function Onboarding({ replay = false }: { replay?: boolean }) {
   const slide = reduceMotion ? 0 : 50;
 
   return (
-    <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-background p-6 safe-top">
-      <div className="pointer-events-none absolute left-10 top-20 hidden h-72 w-72 rounded-full gradient-activity opacity-20 blur-3xl dark:block" />
-      <div className="pointer-events-none absolute bottom-20 right-10 hidden h-96 w-96 rounded-full gradient-reward opacity-20 blur-3xl dark:block" />
+    <div className="flex min-h-screen flex-col items-center bg-background px-6 pb-8 header-safe">
 
-      <div className="relative z-10 w-full max-w-md">
-        <GameRunLogo className="mx-auto mb-6 h-14 w-14" />
+      <div className="flex w-full max-w-md flex-1 flex-col pt-8">
+        <GameRunLogo className="mx-auto mb-5 h-[52px] w-[52px]" />
 
-        <ol aria-label={`Steg ${current + 1} av ${steps.length}`} className="mb-8 flex justify-center gap-2">
+        <ol aria-label={`Steg ${current + 1} av ${steps.length}`} className="mb-7 flex justify-center gap-2">
           {steps.map((item, index) => (
             <li
               key={item.title}
               aria-current={index === current ? "step" : undefined}
               className={cn(
                 "h-2 rounded-full transition-all duration-300 motion-reduce:transition-none",
-                index === current ? "w-8 bg-primary" : index < current ? "w-2 bg-primary/60" : "w-2 bg-muted",
+                index === current ? "w-7 bg-primary" : index < current ? "w-2 bg-primary/50" : "w-2 bg-input",
               )}
             />
           ))}
@@ -158,20 +156,20 @@ export default function Onboarding({ replay = false }: { replay?: boolean }) {
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: -slide }}
             transition={{ duration: reduceMotion ? 0 : 0.25 }}
-            className="rounded-3xl border border-border/50 bg-card px-5 py-7 text-center shadow-card sm:p-8"
+            className="flex flex-1 flex-col text-center"
           >
-            <div className={cn("mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-2xl text-primary-foreground", step.color)} aria-hidden="true">
+            <div className={cn("mx-auto mb-6 flex h-[88px] w-[88px] items-center justify-center rounded-[28px]", current === 0 ? "card-navy" : "icon-tile")} aria-hidden="true">
               {step.icon}
             </div>
-            <h1 id="onboarding-title" className="mb-4 font-display text-2xl font-bold text-foreground">{step.title}</h1>
+            <h1 id="onboarding-title" className="mb-3 font-display text-[26px] font-bold leading-tight tracking-tight text-foreground">{step.title}</h1>
             <p className="leading-relaxed text-muted-foreground">{step.description}</p>
 
             {step.setup && <PhoneSetup profileId={profile?.id} />}
 
-            <div className="mt-8 space-y-2">
+            <div className="mt-auto space-y-2 pt-8">
               {isLast && isParent && !replay ? (
                 <>
-                  <Button size="lg" className="w-full gap-2" disabled={completing} onClick={() => void complete("/parent/add-child")}>
+                  <Button size="lg" className="h-14 w-full gap-2 rounded-2xl text-[17px]" disabled={completing} onClick={() => void complete("/parent/add-child")}>
                     <Link2 className="h-5 w-5" aria-hidden="true" />
                     {completing ? "Förbereder…" : "Lägg till barn"}
                   </Button>
@@ -180,12 +178,12 @@ export default function Onboarding({ replay = false }: { replay?: boolean }) {
                   </Button>
                 </>
               ) : isLast ? (
-                <Button size="lg" className="w-full gap-2" disabled={completing} onClick={() => void complete()}>
+                <Button size="lg" className="h-14 w-full gap-2 rounded-2xl text-[17px]" disabled={completing} onClick={() => void complete()}>
                   <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
                   {completing ? "Förbereder…" : replay ? "Klar" : "Kom igång"}
                 </Button>
               ) : (
-                <Button size="lg" className="w-full gap-2" onClick={() => setCurrent((index) => index + 1)}>
+                <Button size="lg" className="h-14 w-full gap-2 rounded-2xl text-[17px]" onClick={() => setCurrent((index) => index + 1)}>
                   Nästa
                   <ArrowRight className="h-5 w-5" aria-hidden="true" />
                 </Button>
@@ -266,7 +264,7 @@ function PhoneSetup({ profileId }: { profileId: string | undefined }) {
         onAllow={() => void allowNotifications()}
         label="Tillåt notiser"
       />
-      <li className="flex items-start gap-3 rounded-2xl bg-muted/60 px-3 py-3 text-sm text-muted-foreground">
+      <li className="flex items-start gap-3 rounded-[18px] bg-muted px-3 py-3 text-sm text-muted-foreground">
         <Watch className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
         <span>Har du en smartklocka? Koppla den under Inställningar → Smartklocka.</span>
       </li>
@@ -283,14 +281,14 @@ function SetupRow({ icon, title, description, state, onAllow, label }: {
   label: string;
 }) {
   return (
-    <li className="flex items-center gap-3 rounded-2xl border border-border bg-background px-3 py-3">
-      <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-muted text-primary">{icon}</span>
+    <li className="flex items-center gap-3 rounded-[18px] border border-border bg-card px-3 py-3">
+      <span aria-hidden="true" className="icon-tile flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">{icon}</span>
       <span className="min-w-0 flex-1">
         <span className="block font-semibold text-foreground">{title}</span>
         <span className="block text-sm text-muted-foreground">{description}</span>
       </span>
       {state === "done" ? (
-        <span className="flex shrink-0 items-center gap-1 rounded-full bg-reward px-2.5 py-1 text-xs font-bold text-reward-foreground">
+        <span className="flex shrink-0 items-center gap-1 rounded-full bg-reward/10 px-2.5 py-1 text-xs font-bold text-reward">
           <Check className="h-3.5 w-3.5" aria-hidden="true" />
           Klart
         </span>

@@ -3,7 +3,7 @@ import { motion } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Users, User, ArrowLeft } from "lucide-react";
+import { Users, User, ArrowLeft, ChevronRight } from "lucide-react";
 import { GameRunLogo } from "@/components/GameRunLogo";
 import { birthYearForAge, childAgeChoices } from "@/lib/movement-formula";
 import { useAuth } from "@/hooks/useAuth";
@@ -111,46 +111,37 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen bg-background flex flex-col items-center justify-center p-6 relative overflow-hidden">
-      {/* Background orbs - cyan glow */}
-      <motion.div
-        className="absolute top-20 left-10 hidden dark:block w-72 h-72 rounded-full gradient-activity opacity-30 blur-3xl"
-        animate={{ x: [0, 50, 0], y: [0, 30, 0] }}
-        transition={{ duration: 8, repeat: Infinity, ease: "easeInOut" }}
-      />
-      <motion.div
-        className="absolute bottom-20 right-10 hidden dark:block w-96 h-96 rounded-full gradient-hero opacity-20 blur-3xl"
-        animate={{ x: [0, -40, 0], y: [0, -20, 0] }}
-        transition={{ duration: 10, repeat: Infinity, ease: "easeInOut" }}
-      />
+    <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-background px-6 py-10 safe-top">
 
       <div className="relative z-10 w-full max-w-md">
-        {/* Logo */}
+        {/* Logo: big on the first screen, a small row above the forms */}
+        {showForm ? (
+          <>
+          <button type="button" onClick={handleBack} className="-ml-1.5 mb-3 flex min-h-11 items-center gap-0.5 px-1.5 font-semibold text-primary">
+            <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+            Tillbaka
+          </button>
+          <div className="mb-6 flex items-center gap-3">
+            <GameRunLogo label={null} className="h-11 w-11" />
+            <p className="font-display text-[22px] font-bold tracking-tight text-foreground">
+              Game<span className="text-progress">Run</span>
+            </p>
+          </div>
+          </>
+        ) : (
         <motion.div
           initial={{ opacity: 0, y: -20 }}
           animate={{ opacity: 1, y: 0 }}
           className="text-center mb-8"
         >
-          <GameRunLogo label={null} className="mx-auto mb-4 h-20 w-20 drop-shadow-md" />
-          <h1 className="font-display text-3xl font-bold text-foreground">
-            Game<span className="text-primary">Run</span>
+          <GameRunLogo label={null} className="mx-auto mb-4 h-20 w-20 drop-shadow-[0_10px_18px_rgba(11,31,58,0.25)]" />
+          <h1 className="font-display text-[32px] font-bold tracking-tight text-foreground">
+            Game<span className="text-progress">Run</span>
           </h1>
-          <p className="text-muted-foreground mt-2">Rör dig mer, spela mer</p>
+          <p className="text-muted-foreground mt-1.5">Rör dig mer, spela mer</p>
         </motion.div>
-
-        {/* Back button */}
-        {showForm && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            className="mb-4"
-          >
-            <Button variant="ghost" size="sm" onClick={handleBack}>
-              <ArrowLeft className="w-4 h-4 mr-2" />
-              Tillbaka
-            </Button>
-          </motion.div>
         )}
+
 
         {/* Select User Type - only show for signup */}
         {!showForm && authMode === 'signup' && (
@@ -159,7 +150,7 @@ export default function Login() {
             animate={{ opacity: 1, y: 0 }}
             className="space-y-4"
           >
-            <h2 className="text-center text-xl font-semibold text-foreground mb-6">
+            <h2 className="text-center text-xl font-semibold text-foreground mb-5">
               Vem är du?
             </h2>
             
@@ -167,37 +158,39 @@ export default function Login() {
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}
               onClick={() => handleSelectType('parent')}
-              className="w-full p-6 rounded-2xl bg-card border border-border/50 shadow-card flex items-center gap-4 text-left hover:border-primary/50 transition-colors"
+              className="card-metal flex w-full items-center gap-4 rounded-[22px] p-[18px] text-left"
             >
-              <div className="w-14 h-14 rounded-2xl gradient-hero flex items-center justify-center shadow-glow-primary">
-                <Users className="w-7 h-7 text-primary-foreground" />
+              <div className="icon-tile flex h-14 w-14 shrink-0 items-center justify-center rounded-[18px]">
+                <Users className="h-7 w-7" />
               </div>
-              <div>
+              <div className="min-w-0 flex-1">
                 <h3 className="font-display font-bold text-lg text-foreground">Jag är förälder</h3>
                 <p className="text-sm text-muted-foreground">Hantera dina barns skärmtid</p>
               </div>
+              <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
             </motion.button>
 
             <motion.button
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}
               onClick={() => handleSelectType('child')}
-              className="w-full p-6 rounded-2xl bg-card border border-border/50 shadow-card flex items-center gap-4 text-left hover:border-primary/50 transition-colors"
+              className="card-metal flex w-full items-center gap-4 rounded-[22px] p-[18px] text-left"
             >
-              <div className="w-14 h-14 rounded-2xl gradient-activity flex items-center justify-center shadow-glow-primary">
-                <User className="w-7 h-7 text-primary-foreground" />
+              <div className="icon-tile flex h-14 w-14 shrink-0 items-center justify-center rounded-[18px]">
+                <User className="h-7 w-7" />
               </div>
-              <div>
+              <div className="min-w-0 flex-1">
                 <h3 className="font-display font-bold text-lg text-foreground">Jag är barn</h3>
                 <p className="text-sm text-muted-foreground">Följ din aktivitet och tjäna skärmtid</p>
               </div>
+              <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
             </motion.button>
 
             <p className="text-center text-sm text-muted-foreground mt-6">
               Har du redan ett konto?{' '}
               <button 
                 onClick={handleSwitchToSignIn}
-                className="text-primary hover:underline font-medium"
+                className="font-semibold text-primary hover:underline"
               >
                 Logga in
               </button>
@@ -210,11 +203,12 @@ export default function Login() {
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            className="bg-card rounded-2xl p-6 shadow-card border border-border/50"
+            className=""
           >
-            <h2 className="text-center text-xl font-semibold text-foreground mb-6">
+            <h2 className="font-display text-[30px] font-bold leading-tight tracking-tight text-foreground">
               Välkommen tillbaka
             </h2>
+            <p className="mt-1.5 mb-6 text-muted-foreground">Logga in med e-post och lösenord.</p>
             
             <form onSubmit={handleSubmit} className="space-y-4">
               <div className="space-y-2">
@@ -226,7 +220,7 @@ export default function Login() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required
-                  className="bg-muted border-border"
+                  className="h-[52px] rounded-[14px] border-border bg-muted text-base"
                 />
               </div>
 
@@ -239,13 +233,13 @@ export default function Login() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
-                  className="bg-muted border-border"
+                  className="h-[52px] rounded-[14px] border-border bg-muted text-base"
                 />
               </div>
 
               <Button
                 type="submit"
-                className="w-full shadow-glow-primary"
+                className="mt-2 h-14 w-full rounded-2xl text-[17px]"
                 size="lg"
                 disabled={isLoading}
               >
@@ -264,7 +258,7 @@ export default function Login() {
               Har du inget konto?{' '}
               <button 
                 onClick={handleSwitchToSignUp}
-                className="text-primary hover:underline font-medium"
+                className="font-semibold text-primary hover:underline"
               >
                 Skapa konto
               </button>
@@ -277,11 +271,14 @@ export default function Login() {
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            className="bg-card rounded-2xl p-6 shadow-card border border-border/50"
+            className=""
           >
-            <h2 className="text-center text-xl font-semibold text-foreground mb-6">
+            <h2 className="font-display text-[30px] font-bold leading-tight tracking-tight text-foreground">
               Skapa ditt konto
             </h2>
+            <p className="mt-1.5 mb-6 text-muted-foreground">
+              {(userType ?? 'child') === 'child' ? 'Som barn tjänar du skärmtid när du rör dig.' : 'Som förälder sätter du ramarna för ditt barns skärmtid.'}
+            </p>
             
             <form onSubmit={handleSubmit} className="space-y-4">
               <div className="space-y-2">
@@ -293,7 +290,7 @@ export default function Login() {
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
                   required
-                  className="bg-muted border-border"
+                  className="h-[52px] rounded-[14px] border-border bg-muted text-base"
                 />
               </div>
 
@@ -306,7 +303,7 @@ export default function Login() {
                     onChange={(e) => setAge(e.target.value)}
                     required
                     aria-describedby="age-hint"
-                    className="flex h-10 w-full rounded-md border border-border bg-muted px-3 text-base text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 md:text-sm"
+                    className="flex h-[52px] w-full rounded-[14px] border border-border bg-muted px-4 text-base text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 md:text-sm"
                   >
                     <option value="" disabled>Välj ålder</option>
                     {childAgeChoices().map((choice) => (
@@ -328,7 +325,7 @@ export default function Login() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required
-                  className="bg-muted border-border"
+                  className="h-[52px] rounded-[14px] border-border bg-muted text-base"
                 />
               </div>
 
@@ -342,13 +339,13 @@ export default function Login() {
                   onChange={(e) => setPassword(e.target.value)}
                   required
                   minLength={6}
-                  className="bg-muted border-border"
+                  className="h-[52px] rounded-[14px] border-border bg-muted text-base"
                 />
               </div>
 
               <Button
                 type="submit"
-                className="w-full shadow-glow-primary"
+                className="mt-2 h-14 w-full rounded-2xl text-[17px]"
                 size="lg"
                 disabled={isLoading}
               >
@@ -360,7 +357,7 @@ export default function Login() {
               Har du redan ett konto?{' '}
               <button 
                 onClick={handleSwitchToSignIn}
-                className="text-primary hover:underline font-medium"
+                className="font-semibold text-primary hover:underline"
               >
                 Logga in
               </button>
