@@ -463,7 +463,7 @@ export default function Pass() {
           )}
 
           {gps.status === "running" || gps.status === "starting" ? (
-            <section className="mt-8 rounded-3xl border border-reward/30 bg-reward/10 p-6 text-center">
+            <section className="card-metal mt-8 rounded-3xl p-6 text-center">
               <p className="text-sm font-semibold text-muted-foreground">Intjänat hittills</p>
               <p className="mt-1 font-display text-6xl font-bold tabular-nums text-reward">
                 +<span aria-label="Intjänade minuter">{earnedMinutes}</span>
@@ -478,7 +478,7 @@ export default function Pass() {
                 aria-valuenow={Math.round(nextMinute.share * 100)}
               >
                 <motion.div
-                  className="h-full rounded-full bg-reward"
+                  className="progress-fill h-full rounded-full"
                   animate={{ width: `${nextMinute.share * 100}%` }}
                 />
               </div>
@@ -625,14 +625,14 @@ export default function Pass() {
             </p>
           )}
 
-          <section className="rounded-3xl border border-reward/30 bg-reward/10 p-5">
+          <section className="card-navy rounded-3xl p-5">
             <div className="flex items-center gap-3">
-              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-reward text-reward-foreground">
+              <span className="icon-tile flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl">
                 <Footprints className="h-6 w-6" aria-hidden="true" />
               </span>
-              <h2 className="font-display text-lg font-bold">Gå eller spring</h2>
+              <h2 className="font-display text-lg font-bold text-white">Gå eller spring</h2>
             </div>
-            <Button variant="reward" onClick={handleStart} disabled={starting} className="mt-5 h-14 w-full font-display text-base font-bold">
+            <Button variant="ghost" onClick={handleStart} disabled={starting} className="mt-5 h-14 w-full rounded-2xl bg-white font-display text-base font-bold text-primary hover:bg-white/90 hover:text-primary dark:bg-primary dark:text-primary-foreground">
               <Play className="h-5 w-5" />
               {starting ? "Startar…" : "Starta pass"}
             </Button>

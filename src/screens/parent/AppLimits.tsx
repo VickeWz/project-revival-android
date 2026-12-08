@@ -228,7 +228,7 @@ export default function AppLimits() {
           {limits.map((limit) => (
             <li key={limit.id} className="flex min-h-16 items-center gap-3 px-4 py-3">
               <button type="button" onClick={() => open(limit)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-                <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-muted">
+                <span aria-hidden="true" className="icon-tile flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">
                   <Timer className="h-5 w-5 text-primary" />
                 </span>
                 <span className="min-w-0">
@@ -269,7 +269,7 @@ export default function AppLimits() {
                     onClick={() => openList(list)}
                     className="flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left disabled:opacity-60"
                   >
-                    <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-muted">
+                    <span aria-hidden="true" className="icon-tile flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">
                       <Icon className={cn("h-5 w-5", list === "block" ? "text-destructive" : "text-primary")} />
                     </span>
                     <span className="min-w-0 flex-1">

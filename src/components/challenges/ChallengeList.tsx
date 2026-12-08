@@ -315,7 +315,7 @@ function ChallengeRow({
         aria-valuenow={Math.min(progress, challenge.target)}
         aria-valuetext={formatProgress(challenge, progress)}
       >
-        <div className="h-full rounded-full bg-reward transition-[width] duration-500" style={{ width: `${share * 100}%` }} />
+        <div className="progress-fill h-full rounded-full transition-[width] duration-500" style={{ width: `${share * 100}%` }} />
       </div>
       <div className="mt-1.5 flex items-center justify-between gap-3 text-xs text-muted-foreground">
         <span className="tabular-nums">

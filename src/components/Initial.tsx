@@ -6,7 +6,7 @@ export function Initial({ name, size = "md" }: { name: string; size?: "md" | "lg
     <span
       aria-hidden="true"
       className={cn(
-        "flex shrink-0 items-center justify-center rounded-full bg-primary font-display font-bold text-primary-foreground",
+        "icon-tile flex shrink-0 items-center justify-center rounded-full font-display font-bold",
         size === "lg" ? "h-14 w-14 text-2xl" : "h-11 w-11 text-lg",
       )}
     >

@@ -60,8 +60,8 @@ export function MovementFormulaCard({ childId, childName }: { childId: string; c
   return (
     <section aria-labelledby="movement-formula-heading" className="space-y-5 rounded-3xl border border-border bg-card p-5">
       <div className="flex items-start gap-3">
-        <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-reward/15">
-          <Footprints className="h-5 w-5 text-reward" />
+        <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl icon-tile">
+          <Footprints className="h-5 w-5" />
         </span>
         <div className="min-w-0">
           <h2 id="movement-formula-heading" className="font-display text-lg font-semibold leading-tight">Skärmtid från rörelse</h2>

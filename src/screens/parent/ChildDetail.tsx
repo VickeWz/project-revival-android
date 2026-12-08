@@ -94,7 +94,7 @@ export function ChildDetail({ child, refreshKey, onBack, onGive, onRemove }: Chi
         </span>
       }
     >
-      <section aria-labelledby="child-balance" className="space-y-4 rounded-3xl border border-primary/25 bg-card p-5">
+      <section aria-labelledby="child-balance" className="card-metal space-y-4 rounded-3xl p-5">
         <div>
           <h2 id="child-balance" className="text-sm font-semibold text-muted-foreground">Skärmtid kvar</h2>
           <p className="mt-1 font-display text-5xl font-bold tabular-nums text-primary">
@@ -149,7 +149,7 @@ export function ChildDetail({ child, refreshKey, onBack, onGive, onRemove }: Chi
                 </span>
                 <span
                   aria-hidden="true"
-                  className={cn("w-full max-w-[30px] rounded-lg", day.earned > 0 ? "bg-reward" : "bg-border")}
+                  className={cn("w-full max-w-[30px] rounded-lg", day.earned > 0 ? "progress-fill-vertical" : "bg-border")}
                   style={{ height: day.earned > 0 ? Math.max(8, Math.round((day.earned / maxEarned) * 88)) : 4 }}
                 />
                 <span aria-hidden="true" className={cn("text-xs text-muted-foreground", day.key === today && "font-bold text-foreground")}>
@@ -200,7 +200,7 @@ export function ChildDetail({ child, refreshKey, onBack, onGive, onRemove }: Chi
           </li>
           <li>
             <Button variant="ghost" onClick={() => setCodeOpen(true)} className="h-auto min-h-16 w-full justify-start gap-3 rounded-none px-4 py-3 text-left">
-              <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-muted">
+              <span aria-hidden="true" className="icon-tile flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">
                 <LockKeyhole className="h-5 w-5 text-primary" />
               </span>
               <span className="min-w-0 flex-1 whitespace-normal">
@@ -227,8 +227,8 @@ export function ChildDetail({ child, refreshKey, onBack, onGive, onRemove }: Chi
           />
           <InfoRow
             icon={<Brain className="h-5 w-5" />}
-            title="Uppgifter i matte, svenska och engelska"
-            text={`${MINUTES_PER_CORRECT} minut per rätt svar (2 i boostade ämnen)`}
+            title="Uppgifter och IQ-träning"
+            text={`${MINUTES_PER_CORRECT} min per rätt svar (2 i boostade ämnen) och 1 min per sekvens i minnesträningen`}
           />
         </ul>
       </section>
@@ -264,7 +264,7 @@ function RuleLink({ icon, title, text, onClick }: { icon: ReactNode; title: stri
   return (
     <li>
       <button type="button" onClick={onClick} className="flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/40">
-        <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-muted">
+        <span aria-hidden="true" className="icon-tile flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">
           {icon}
         </span>
         <span className="min-w-0 flex-1">
@@ -280,7 +280,7 @@ function RuleLink({ icon, title, text, onClick }: { icon: ReactNode; title: stri
 function InfoRow({ icon, title, text, badge }: { icon: ReactNode; title: string; text: string; badge?: string }) {
   return (
     <li className="flex min-h-16 items-center gap-3 px-4 py-3">
-      <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-muted">
+      <span aria-hidden="true" className="icon-tile flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">
         {icon}
       </span>
       <span className="min-w-0 flex-1">

@@ -34,7 +34,7 @@ export function ScreenTimeControl() {
   const pickBlocked = () => void perform(async () => setStatus(await screenTimePlugin.selectApps()));
 
   return (
-    <section aria-labelledby="balance-heading" className="relative overflow-hidden rounded-[28px] border border-border bg-card p-5">
+    <section aria-labelledby="balance-heading" className="card-metal relative overflow-hidden rounded-[28px] p-5">
       <div aria-hidden="true" className="pointer-events-none absolute -right-20 -top-24 hidden h-60 w-60 rounded-full bg-primary/15 blur-3xl dark:block" />
       <div className="relative space-y-5">
         <div className="flex items-start justify-between gap-3">

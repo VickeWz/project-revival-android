@@ -9,7 +9,7 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:opacity-90 shadow-glow-primary",
+        default: "bg-primary bg-primary-gradient text-primary-foreground hover:opacity-90 shadow-glow-primary",
         destructive: "bg-danger text-danger-foreground hover:bg-danger/90",
         // Tonal (Material 3): a tinted fill reads calmer than a thick outline on the dark background.
         outline: "border border-primary/30 bg-primary/10 text-primary hover:bg-primary/20",

@@ -180,7 +180,7 @@ export function TaskSession({ subject, level, rate = MINUTES_PER_CORRECT, onExit
           aria-valuemax={total}
           aria-valuenow={index + (answered ? 1 : 0)}
         >
-          <div className="h-full rounded-full bg-reward transition-[width]" style={{ width: `${((index + (answered ? 1 : 0)) / total) * 100}%` }} />
+          <div className="progress-fill h-full rounded-full transition-[width]" style={{ width: `${((index + (answered ? 1 : 0)) / total) * 100}%` }} />
         </div>
 
         <h1 className="mt-8 font-display text-2xl font-bold leading-snug">{question.prompt}</h1>

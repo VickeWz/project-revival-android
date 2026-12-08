@@ -35,7 +35,7 @@ function StartRow({ icon: Icon, title, text, boosted = false, onClick }: {
           {BOOSTED_MINUTES_PER_CORRECT}x
         </span>
       )}
-      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-reward text-reward-foreground">
+      <span className="icon-tile flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl">
         <Icon className="h-6 w-6" aria-hidden="true" />
       </span>
       <span className="min-w-0 flex-1">

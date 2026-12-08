@@ -51,7 +51,7 @@ export function ChildDeviceRow({ childId, childName }: { childId: string; childN
 
   return (
     <li className="flex min-h-16 items-center gap-3 px-4 py-3">
-      <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-muted">
+      <span aria-hidden="true" className="icon-tile flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">
         <Smartphone className="h-5 w-5 text-primary" />
       </span>
       <span className="min-w-0 flex-1">

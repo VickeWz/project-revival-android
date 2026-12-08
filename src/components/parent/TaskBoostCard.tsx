@@ -89,8 +89,8 @@ export function TaskBoostCard({ childId, childName }: { childId: string; childNa
   return (
     <section aria-labelledby="task-settings-heading" className="space-y-5 rounded-3xl border border-border bg-card p-5">
       <div className="flex items-start gap-3">
-        <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-reward/15">
-          <Brain className="h-5 w-5 text-reward" />
+        <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl icon-tile">
+          <Brain className="h-5 w-5" />
         </span>
         <div className="min-w-0">
           <h2 id="task-settings-heading" className="font-display text-lg font-semibold leading-tight">Uppgifter</h2>

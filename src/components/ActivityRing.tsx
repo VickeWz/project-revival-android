@@ -53,8 +53,8 @@ export const ActivityRing = ({
         />
         <defs>
           <linearGradient id="activityGradient" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" style={{ stopColor: "var(--reward)" }} />
-            <stop offset="100%" style={{ stopColor: "var(--primary)" }} />
+            <stop offset="0%" style={{ stopColor: "var(--progress-light)" }} />
+            <stop offset="100%" style={{ stopColor: "var(--progress)" }} />
           </linearGradient>
         </defs>
       </svg>

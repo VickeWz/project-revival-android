@@ -231,7 +231,7 @@ export function MemorySession({ exercise, start, recordBefore, onExit, onSaved, 
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
           <div className="mt-6 flex flex-1 flex-col items-center text-center">
-            <span className="flex h-16 w-16 items-center justify-center rounded-3xl bg-primary/10 text-primary">
+            <span className="icon-tile flex h-16 w-16 items-center justify-center rounded-3xl">
               <BrainCircuit className="h-8 w-8" aria-hidden="true" />
             </span>
             <p className="mt-5 text-sm font-semibold text-muted-foreground">Dagens minnesövning</p>
@@ -341,7 +341,7 @@ export function MemorySession({ exercise, start, recordBefore, onExit, onSaved, 
                     aria-label={pad.label}
                     className={cn(
                       "flex min-h-24 items-center justify-center rounded-3xl border-2 bg-card p-3 transition-all disabled:cursor-default",
-                      lit ? "scale-105 border-primary shadow-lg" : "border-border",
+                      lit ? "scale-105 border-progress shadow-lg shadow-progress/30" : "border-border",
                     )}
                   >
                     <TokenFace token={pad} lit={lit} />
@@ -391,7 +391,7 @@ export function MemorySession({ exercise, start, recordBefore, onExit, onSaved, 
                       aria-pressed={trial.ordered ? undefined : selected}
                       className={cn(
                         "aspect-square rounded-2xl border-2 transition-colors disabled:cursor-default",
-                        shown || selected ? "border-primary bg-primary" : "border-border bg-card",
+                        shown || selected ? "progress-fill border-progress" : "border-border bg-card",
                       )}
                     />
                   );
@@ -425,7 +425,7 @@ export function MemorySession({ exercise, start, recordBefore, onExit, onSaved, 
                         aria-pressed={on}
                         onClick={() => toggle(token.id)}
                         disabled={phase !== "answer"}
-                        className={cn("flex min-h-16 items-center justify-center rounded-2xl border-2 bg-card p-2", on ? "border-primary bg-primary/10" : "border-border")}
+                        className={cn("flex min-h-16 items-center justify-center rounded-2xl border-2 bg-card p-2", on ? "border-progress bg-progress/10" : "border-border")}
                       >
                         <TokenFace token={token} />
                       </button>

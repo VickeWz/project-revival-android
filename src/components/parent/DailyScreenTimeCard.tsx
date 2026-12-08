@@ -83,8 +83,8 @@ export function DailyScreenTimeCard({ childId, childName }: { childId: string; c
   return (
     <section aria-labelledby="daily-base-heading" className="space-y-5 rounded-3xl border border-border bg-card p-5">
       <div className="flex items-start gap-3">
-        <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/15">
-          <Sunrise className="h-5 w-5 text-primary" />
+        <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl icon-tile">
+          <Sunrise className="h-5 w-5" />
         </span>
         <div className="min-w-0">
           <h2 id="daily-base-heading" className="font-display text-lg font-semibold leading-tight">Skärmtid varje dag</h2>

@@ -38,7 +38,7 @@ export const BottomNav = () => {
                 <span
                   className={cn(
                     "flex h-8 w-16 items-center justify-center rounded-full transition-all duration-200 group-active:scale-95",
-                    isActive ? "bg-primary/10 text-primary dark:bg-primary/20" : "group-active:bg-muted",
+                    isActive ? "bg-secondary text-primary dark:bg-primary/20" : "group-active:bg-muted",
                   )}
                 >
                   <Icon className="h-6 w-6" strokeWidth={isActive ? 2.4 : 2} aria-hidden="true" />
