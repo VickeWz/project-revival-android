@@ -86,9 +86,8 @@
  * Ljust (the default): white, navy and silver. A white ground with hairline silver borders, navy
  * (#0B1F3A) for what matters (buttons, the balance, selected choices), silver as a quiet finish (the
  * metallic edge on the main cards, icon tiles), light blue (#6CB8FF → #2F80ED) for every progress bar
- * and ring, and green (#1D7A53) only as text for minutes earned. The phone's own typeface. The earlier
- * dark look is the .dark block below; Inställningar → Utseende switches between them (src/lib/theme.ts
- * puts the class "dark" on <html>). The approved preview is the design canvas "GameRun – nytt
+ * and ring, and green (#1D7A53) only as text for minutes earned. The phone's own typeface. There is no dark look
+ * any more (src/lib/theme.ts keeps <html> light). The approved preview is the design canvas "GameRun – nytt
  * färgtema: vit, mörkblå och silver".
  */
 :root {
@@ -152,7 +151,7 @@
   --sidebar-ring: hsl(214 84% 56%);
 }
 
-/* Mörkt: the earlier look. Also always used by the lock screen, which has its own dark wallpaper. */
+/* Only for the lock screen (LockScreenView puts "dark" on its own root over its dark wallpaper); the app itself has no dark look any more. */
 .dark {
   color-scheme: dark;
   /* Near-black with a hint of blue; cards sit one step lighter (Material-style tonal surfaces). */

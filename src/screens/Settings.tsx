@@ -4,7 +4,6 @@ import { Clock, Heart, HelpCircle, LogOut, Shield, Sparkles, Target, User } from
 import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
 import { AppScreen } from "@/components/layout/AppScreen";
-import { ThemeChoice } from "@/components/ThemeChoice";
 import { ActivityGoalModal } from "@/components/settings/ActivityGoalModal";
 import { NotificationSettings } from "@/components/settings/NotificationSettings";
 import { Group, Row } from "@/components/settings/SettingsList";
@@ -96,8 +95,6 @@ export default function Settings() {
       )}
 
       {isChild && <NotificationSettings profileId={profile?.id} />}
-
-      <ThemeChoice />
 
       <Group title="Support">
         <Row icon={<Shield className="h-5 w-5" />} title="Integritet" onClick={() => navigate("/privacy-policy")} />
