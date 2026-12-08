@@ -30,7 +30,7 @@ export function MinutePicker({
   const clamp = (minutes: number) => Math.max(min, Math.min(max, minutes));
   const quickChoices = presets.filter((minutes) => minutes >= min && minutes <= max);
   const stepButton =
-    "flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-muted text-foreground transition active:scale-95 disabled:opacity-40";
+    "flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-border bg-muted text-primary transition active:scale-95 disabled:opacity-40";
 
   return (
     <div role="group" aria-label={label} className="space-y-3">
@@ -69,7 +69,7 @@ export function MinutePicker({
               onClick={() => onChange(minutes)}
               className={cn(
                 "h-11 flex-1 rounded-full text-sm font-semibold transition active:scale-[0.97] disabled:opacity-40",
-                value === minutes ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground",
+                value === minutes ? "border border-primary bg-primary text-primary-foreground" : "border border-border bg-muted text-foreground",
               )}
             >
               {minutes} min

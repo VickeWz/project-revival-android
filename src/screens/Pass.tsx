@@ -438,17 +438,17 @@ export default function Pass() {
     return (
       <div className="flex min-h-screen flex-col bg-background">
         <header className="header-safe px-5">
-          <h1 className="mx-auto flex max-w-lg items-center justify-center gap-2 font-body text-sm font-semibold text-reward">
-            <span className="relative flex h-2.5 w-2.5" aria-hidden="true">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-reward opacity-60 motion-reduce:hidden" />
-              <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-reward" />
+          <h1 className="mx-auto flex h-8 w-fit max-w-lg items-center justify-center gap-2 rounded-full border border-border bg-muted px-3.5 font-body text-[13px] font-semibold text-primary">
+            <span className="relative flex h-2 w-2" aria-hidden="true">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-40 motion-reduce:hidden" />
+              <span className="relative inline-flex h-2 w-2 rounded-full bg-primary" />
             </span>
-            {saving ? "Sparar passet…" : "Pass pågår"}
+            {saving ? "Sparar passet…" : gps.status === "running" ? "Pass pågår · GPS på" : "Pass pågår"}
           </h1>
         </header>
 
         <main className="mx-auto flex w-full max-w-lg flex-1 flex-col px-5 pt-6">
-          <p className="text-center font-display text-6xl font-bold tabular-nums text-foreground" aria-label="Tid">
+          <p className="text-center font-display text-7xl font-bold tracking-tight tabular-nums text-foreground" aria-label="Tid">
             {formatTime(elapsedSeconds)}
           </p>
 
@@ -508,14 +508,14 @@ export default function Pass() {
           )}
 
           <dl className="mt-4 grid grid-cols-2 gap-3">
-            <div className="rounded-2xl border border-border bg-card p-4 text-center">
-              <dt className="text-xs font-semibold text-muted-foreground">Steg</dt>
+            <div className="rounded-2xl border border-border bg-muted/70 px-4 py-3.5">
+              <dt className="text-[13px] text-muted-foreground">Steg</dt>
               <dd aria-label="Steg under passet" className="mt-1 font-display text-2xl font-bold tabular-nums">
                 {passData.steps.toLocaleString("sv-SE")}
               </dd>
             </div>
-            <div className="rounded-2xl border border-border bg-card p-4 text-center">
-              <dt className="text-xs font-semibold text-muted-foreground">{gpsRunning ? "Sträcka (GPS)" : "Distans"}</dt>
+            <div className="rounded-2xl border border-border bg-muted/70 px-4 py-3.5">
+              <dt className="text-[13px] text-muted-foreground">{gpsRunning ? "Sträcka (GPS)" : "Distans"}</dt>
               <dd aria-label="Distans under passet" className="mt-1 font-display text-2xl font-bold tabular-nums">
                 {formatPassDistance(gpsRunning ? (gps.meters ?? 0) : passData.distance)}
               </dd>
@@ -540,10 +540,9 @@ export default function Pass() {
             <Button
               onClick={handleEnd}
               disabled={saving}
-              variant="destructive"
-              className="h-14 w-full font-display text-base font-bold"
+              className="h-14 w-full rounded-2xl font-display text-base font-bold"
             >
-              <Square className="h-5 w-5" />
+              <Square className="h-4 w-4 fill-current" />
               {saving ? "Sparar…" : "Avsluta pass"}
             </Button>
             <p className="mt-3 text-center text-xs text-muted-foreground">Steg från {healthAppName()} kan komma med lite fördröjning.</p>

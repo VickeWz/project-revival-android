@@ -144,7 +144,7 @@ export default function ParentDashboard() {
           variant="ghost"
           size="icon"
           aria-label="Inställningar"
-          className="h-11 w-11 shrink-0 rounded-full bg-card"
+          className="h-11 w-11 shrink-0 rounded-full border border-border bg-muted text-primary"
           onClick={() => navigate("/settings")}
         >
           <Settings className="h-5 w-5" />

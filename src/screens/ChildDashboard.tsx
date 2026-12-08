@@ -117,10 +117,10 @@ export default function ChildDashboard() {
   const progress = healthData ? Math.min(100, healthData.steps / dailyStepGoal * 100) : 0;
 
   return (
-    <AppScreen eyebrow={formatLockDate(new Date())} title={`Hej${profile?.display_name ? ` ${profile.display_name}` : ""}! 👋`}>
+    <AppScreen eyebrow={formatLockDate(new Date())} title={`Hej${profile?.display_name ? ` ${profile.display_name}` : ""}!`}>
       <section aria-labelledby="today-heading" className="space-y-3">
         <h2 id="today-heading" className="font-display text-lg font-semibold">Idag</h2>
-        <div className="flex items-center gap-4 rounded-[28px] border border-border bg-card p-4">
+        <div className="flex items-center gap-4 rounded-[28px] border border-border bg-card p-4 shadow-card">
           <ActivityRing progress={progress} size={84} strokeWidth={9}>
             <span className="text-sm font-bold tabular-nums">{Math.round(progress)}%</span>
           </ActivityRing>

@@ -59,7 +59,7 @@ export function ChallengeList({
     <section aria-labelledby="challenges-heading" className="space-y-3">
       <div className="flex items-baseline justify-between gap-3">
         <h2 id="challenges-heading" className="flex items-center gap-2 font-display text-lg font-semibold">
-          <Trophy className="h-4 w-4 text-reward" aria-hidden="true" />
+          <Trophy className="h-4 w-4 text-primary" aria-hidden="true" />
           Utmaningar
         </h2>
         <p className="text-xs text-muted-foreground">Fäst dem du vill se under passet</p>
@@ -173,7 +173,7 @@ export function PassChallenges({ challenges, ready, loading = false, passMeters,
     <section aria-labelledby="pass-challenges-heading" className="space-y-3">
       <div className="flex items-center justify-between gap-3">
         <h2 id="pass-challenges-heading" className="flex items-center gap-2 font-display text-lg font-semibold">
-          <Trophy className="h-4 w-4 text-reward" aria-hidden="true" />
+          <Trophy className="h-4 w-4 text-primary" aria-hidden="true" />
           Fästa utmaningar
         </h2>
         {shown.length > 0 && (
@@ -299,7 +299,7 @@ function ChallengeRow({
             onClick={() => onTogglePin(challenge.id)}
             className={cn(
               "-mr-2 -mt-1.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors",
-              pinned ? "text-primary hover:bg-primary/10" : "text-muted-foreground hover:bg-muted",
+              pinned ? "bg-secondary text-primary" : "text-muted-foreground hover:bg-muted",
             )}
           >
             <Pin className={cn("h-4 w-4", pinned && "fill-current")} aria-hidden="true" />
