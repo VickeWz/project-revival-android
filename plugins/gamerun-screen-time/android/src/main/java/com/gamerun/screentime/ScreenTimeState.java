@@ -2,6 +2,7 @@ package com.gamerun.screentime;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.SystemClock;
 import android.provider.Settings;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -61,9 +62,37 @@ final class ScreenTimeState {
         return id;
     }
 
-    /** End of the unlock window in ms since 1970, 0 when there has been none. */
-    long expiresAt() {
-        return prefs.getLong("expiresAt", 0);
+    /**
+     * End of the unlock window in ms since 1970, 0 when there has been none: the end the server gave, but
+     * counted with the time since boot so that changing the phone's date or time cannot make it longer,
+     * and kept after a restart (UnlockClock). Every reader of the window goes through here.
+     */
+    synchronized long expiresAt() {
+        long wall = prefs.getLong("expiresAt", 0);
+        if (wall <= 0) return wall;
+        long now = System.currentTimeMillis();
+        long elapsed = SystemClock.elapsedRealtime();
+        long boot = bootCount();
+        long anchorBoot = prefs.getLong("anchorBoot", -1);
+        long anchorElapsed = prefs.getLong("anchorElapsed", -1);
+        long anchorRemaining = prefs.getLong("anchorRemaining", -1);
+        long end = UnlockClock.effectiveEnd(wall, now, boot, elapsed, anchorBoot, anchorElapsed, anchorRemaining);
+        if (end <= now) {
+            // Over: nothing left, whatever the clock says later.
+            if (anchorRemaining != 0) prefs.edit().putLong("anchorRemaining", 0).apply();
+        } else if (UnlockClock.renew(boot, elapsed, anchorBoot, anchorElapsed, anchorRemaining)) {
+            prefs.edit().putLong("anchorBoot", boot).putLong("anchorElapsed", elapsed).putLong("anchorRemaining", end - now).apply();
+        }
+        return end;
+    }
+
+    /** How many times the phone has started (Android 7+), or -1 when unknown. */
+    private long bootCount() {
+        try {
+            return Settings.Global.getInt(context.getContentResolver(), Settings.Global.BOOT_COUNT, -1);
+        } catch (RuntimeException e) {
+            return -1;
+        }
     }
 
     String sessionId() {
@@ -78,16 +107,27 @@ final class ScreenTimeState {
      * Downtime locks the phone also during an unlock window (LockRules.decide) but does not end it:
      * when a parent turns downtime off again, what is left of the window applies again, as on iPhone.
      */
-    void startWindow(String sessionId, long expiresAt) {
-        prefs.edit().putString("sessionId", sessionId).putLong("expiresAt", expiresAt).commit();
+    synchronized void startWindow(String sessionId, long expiresAt) {
+        long now = System.currentTimeMillis();
+        prefs.edit()
+            .putString("sessionId", sessionId)
+            .putLong("expiresAt", expiresAt)
+            .putLong("anchorBoot", bootCount())
+            .putLong("anchorElapsed", SystemClock.elapsedRealtime())
+            .putLong("anchorRemaining", Math.max(0, expiresAt - now))
+            .commit();
     }
 
     /**
      * Ends the unlock window at `now` (the child ended it early). The session is remembered as ended,
      * so a retried activate with its old end time can never open it again.
      */
-    void endWindow(long now) {
-        prefs.edit().putLong("expiresAt", Math.min(expiresAt(), now)).putString("endedSessionId", sessionId()).commit();
+    synchronized void endWindow(long now) {
+        prefs.edit()
+            .putLong("expiresAt", Math.min(expiresAt(), now))
+            .putLong("anchorRemaining", 0)
+            .putString("endedSessionId", sessionId())
+            .commit();
     }
 
     /** The last unlock the child ended early, "" when none. */

@@ -63,6 +63,8 @@ public class GameRunMotionPlugin extends Plugin implements SensorEventListener {
     @Override
     public void load() {
         sensors = (SensorManager) getContext().getSystemService(Context.SENSOR_SERVICE);
+        // GameRun was closed and "Avsluta pass" started it: the request waits for the pass screen.
+        if (getActivity() != null) endRequested(getActivity().getIntent());
     }
 
     @PluginMethod
@@ -156,12 +158,16 @@ public class GameRunMotionPlugin extends Plugin implements SensorEventListener {
             return;
         }
         String id = call.getString("sessionId");
-        PassGps.start(id);
+        // The same pass again (GameRun was opened again): it goes on with the distance it had.
+        if (!PassGps.start(getContext(), id) && PassLocationService.isRunning()) {
+            resolveStatus(call, "running");
+            return;
+        }
         try {
             getContext().startForegroundService(new Intent(getContext(), PassLocationService.class));
         } catch (RuntimeException e) {
             // Android 12+ refuses when GameRun is not on screen.
-            PassGps.stop(id);
+            PassGps.stopAll();
             resolveStatus(call, "off");
             return;
         }
@@ -188,7 +194,7 @@ public class GameRunMotionPlugin extends Plugin implements SensorEventListener {
     public void stopDistance(PluginCall call) {
         String id = call.getString("sessionId");
         JSObject result = reading(id);
-        if (PassGps.stop(id)) getContext().stopService(new Intent(getContext(), PassLocationService.class));
+        if (PassGps.stop(getContext(), id)) getContext().stopService(new Intent(getContext(), PassLocationService.class));
         call.resolve(result);
     }
 
@@ -243,6 +249,10 @@ public class GameRunMotionPlugin extends Plugin implements SensorEventListener {
     @Override
     protected void handleOnNewIntent(Intent intent) {
         super.handleOnNewIntent(intent);
+        endRequested(intent);
+    }
+
+    private void endRequested(Intent intent) {
         String id = intent == null ? null : intent.getStringExtra(PassLive.EXTRA_END);
         if (id == null) return;
         intent.removeExtra(PassLive.EXTRA_END);
@@ -266,12 +276,8 @@ public class GameRunMotionPlugin extends Plugin implements SensorEventListener {
     protected void handleOnDestroy() {
         if (listening && sensors != null) sensors.unregisterListener(this);
         listening = false;
-        // The pass on screen is gone with the app: no notification may be left behind.
-        if (PassGps.active()) {
-            PassGps.stopAll();
-            getContext().stopService(new Intent(getContext(), PassLocationService.class));
-        }
-        PassLive.cancel(getContext(), null);
+        // A running pass goes on when GameRun is closed: its GPS, its notification and "Avsluta pass" stay,
+        // and the pass screen continues it when GameRun opens again. Only "Avsluta pass" ends it.
         super.handleOnDestroy();
     }
 

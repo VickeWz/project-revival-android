@@ -50,6 +50,20 @@ final class GpsDistance {
         set(lat, lon, acc, millis);
     }
 
+    /**
+     * Continues a pass after GameRun or the phone restarted: the distance, fixes and fast stretches
+     * saved before. The next fix starts a new point, so the time in between adds no distance.
+     */
+    synchronized void restore(double savedMeters, int savedFixes, long[] savedFast) {
+        meters = Double.isFinite(savedMeters) ? Math.max(0, savedMeters) : 0;
+        fixes = Math.max(0, savedFixes);
+        fast.clear();
+        if (savedFast != null) {
+            for (int i = 0; i + 1 < savedFast.length; i += 2) addFast(savedFast[i], savedFast[i + 1]);
+        }
+        hasPoint = false;
+    }
+
     synchronized double meters() {
         return meters;
     }

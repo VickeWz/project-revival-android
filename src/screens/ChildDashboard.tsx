@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { ActivityRing } from "@/components/ActivityRing";
 import { AppScreen } from "@/components/layout/AppScreen";
 import { ScreenTimeControl } from "@/components/ScreenTimeControl";
+import { ActivePassBanner } from "@/components/home/ActivePassBanner";
 import { Brain, ChevronRight, Footprints, RefreshCw } from "lucide-react";
 import { Link } from "@/lib/router-compat";
 import { useAuth } from "@/hooks/useAuth";
@@ -118,6 +119,7 @@ export default function ChildDashboard() {
 
   return (
     <AppScreen eyebrow={formatLockDate(new Date())} title={`Hej${profile?.display_name ? ` ${profile.display_name}` : ""}!`}>
+      {isChild && <ActivePassBanner />}
       <section aria-labelledby="today-heading" className="space-y-3">
         <h2 id="today-heading" className="font-display text-lg font-semibold">Idag</h2>
         <div className="flex items-center gap-4 rounded-[28px] border border-border bg-card p-4 shadow-card">

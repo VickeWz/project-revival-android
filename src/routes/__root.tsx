@@ -19,6 +19,7 @@ import { ScreenTimeProvider } from "@/hooks/useScreenTime";
 import { LockScreen } from "@/components/lock/LockScreen";
 import { DeviceBindingGate } from "@/components/DeviceBindingGate";
 import { UnlockLiveBridge } from "@/components/UnlockLiveBridge";
+import { PassEndBridge } from "@/components/PassEndBridge";
 import { applyLightLook } from "@/lib/theme";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 
@@ -208,6 +209,7 @@ function RootComponent() {
               <LockScreen />
               <DeviceBindingGate />
               <UnlockLiveBridge />
+              <PassEndBridge />
             </MotionConfig>
           </ScreenTimeProvider>
         </AuthProvider>

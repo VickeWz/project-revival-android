@@ -25,6 +25,12 @@ import android.os.Looper;
  */
 public class PassLocationService extends Service implements LocationListener {
     private static final String CHANNEL = "gamerun.pass.gps";
+    private static volatile boolean running;
+
+    /** Whether the GPS service runs now (it may have outlived a closed GameRun). */
+    static boolean isRunning() {
+        return running;
+    }
     private static final int NOTIFICATION_ID = PassLive.NOTIFICATION_ID;
     private LocationManager locations;
     private boolean listening;
@@ -53,6 +59,7 @@ public class PassLocationService extends Service implements LocationListener {
             return START_NOT_STICKY;
         }
         listen();
+        running = listening;
         return START_NOT_STICKY;
     }
 
@@ -94,7 +101,13 @@ public class PassLocationService extends Service implements LocationListener {
     public void onLocationChanged(Location location) {
         if (location == null || !location.hasAccuracy()) return;
         PassGps.add(location.getLatitude(), location.getLongitude(), location.getAccuracy(), location.getTime());
+        PassGps.save(this);
         PassLive.moved(this);
+        // Nobody has ended it in 12 hours: stop measuring (what was measured is kept for the pass).
+        if (PassGps.tooLong(System.currentTimeMillis())) {
+            PassGps.stopAll();
+            stopSelf();
+        }
     }
 
     // Abstract before Android 11: without these an older phone stops the app on the first status change.
@@ -111,15 +124,15 @@ public class PassLocationService extends Service implements LocationListener {
     /** GameRun was swiped away: the pass on screen is gone, so stop measuring. */
     @Override
     public void onTaskRemoved(Intent rootIntent) {
-        PassGps.stopAll();
-        PassLive.cancel(this, null);
-        stopSelf();
+        // GameRun was swiped away: the pass goes on (only "Avsluta pass" ends it), and so does its GPS.
+        PassGps.save(this);
     }
 
     @Override
     public void onDestroy() {
         if (listening && locations != null) locations.removeUpdates(this);
         listening = false;
+        running = false;
         // The GPS stops when the pass ends, before it is saved: the lock screen pass stays until then.
         stopForeground(PassLive.active() ? STOP_FOREGROUND_DETACH : STOP_FOREGROUND_REMOVE);
         super.onDestroy();

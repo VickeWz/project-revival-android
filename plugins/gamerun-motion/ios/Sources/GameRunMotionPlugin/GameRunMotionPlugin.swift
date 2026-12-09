@@ -27,6 +27,9 @@ public class GameRunMotionPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManager
     private var distanceSession: String?
     private var gps = GpsDistance()
     private var pendingDistanceCall: CAPPluginCall?
+    private var distanceRunning = false
+    private var distanceSavedAt = Date.distantPast
+    private static let savedDistanceKey = "gamerun.passGps"
 
     // The running pass on the lock screen (Live Activity, PassLiveActivity.swift).
     private let live = PassLiveController()
@@ -203,6 +206,11 @@ public class GameRunMotionPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManager
             return
         }
         DispatchQueue.main.async {
+            // The same pass again (GameRun came back): it goes on with the distance it had.
+            if id == self.distanceSession, self.distanceRunning {
+                call.resolve(["status": "running"])
+                return
+            }
             let manager = self.locationManager ?? CLLocationManager()
             self.locationManager = manager
             manager.delegate = self
@@ -211,6 +219,17 @@ public class GameRunMotionPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManager
             self.pendingDistanceCall = nil
             self.distanceSession = id
             self.gps = GpsDistance()
+            // GameRun or the phone restarted during this pass: continue from what was saved.
+            if let saved = UserDefaults.standard.dictionary(forKey: GameRunMotionPlugin.savedDistanceKey),
+               saved["sessionId"] as? String == id {
+                self.gps.restore(
+                    meters: saved["meters"] as? Double ?? 0,
+                    fixes: saved["fixes"] as? Int ?? 0,
+                    fast: saved["fast"] as? [Double] ?? []
+                )
+            } else {
+                UserDefaults.standard.set(["sessionId": id, "meters": 0.0, "fixes": 0, "fast": [Double]()], forKey: GameRunMotionPlugin.savedDistanceKey)
+            }
             switch manager.authorizationStatus {
             case .notDetermined:
                 self.pendingDistanceCall = call
@@ -261,7 +280,8 @@ public class GameRunMotionPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManager
             manager.showsBackgroundLocationIndicator = true
         }
         manager.startUpdatingLocation()
-        live.moved(id: distanceSession, meters: 0)
+        distanceRunning = true
+        live.moved(id: distanceSession, meters: gps.meters)
         call.resolve(["status": "running"])
     }
 
@@ -276,6 +296,17 @@ public class GameRunMotionPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManager
             )
         }
         live.moved(id: distanceSession, meters: gps.meters)
+        saveDistance()
+    }
+
+    /// The distance so far, saved at most every 5 seconds, so a pass goes on after GameRun was closed.
+    private func saveDistance() {
+        guard let id = distanceSession, Date().timeIntervalSince(distanceSavedAt) >= 5 else { return }
+        distanceSavedAt = Date()
+        UserDefaults.standard.set(
+            ["sessionId": id, "meters": gps.meters, "fixes": gps.fixes, "fast": gps.fastList],
+            forKey: GameRunMotionPlugin.savedDistanceKey
+        )
     }
 
     public func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
@@ -297,6 +328,7 @@ public class GameRunMotionPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManager
             // An old screen's cleanup must not stop a newer pass.
             if let id = call.getString("sessionId"), id == self.distanceSession {
                 self.stopLocation()
+                UserDefaults.standard.removeObject(forKey: GameRunMotionPlugin.savedDistanceKey)
             }
             call.resolve(result)
         }
@@ -313,6 +345,7 @@ public class GameRunMotionPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManager
             locationManager?.allowsBackgroundLocationUpdates = false
         }
         distanceSession = nil
+        distanceRunning = false
     }
 
     deinit {
@@ -341,6 +374,20 @@ struct GpsDistance {
     private(set) var fixes = 0
     /// Start and end (ms) of each stretch covered faster than maxSpeed, oldest first.
     private(set) var fast: [(start: Int64, end: Int64)] = []
+
+    /// Continues a pass after GameRun or the phone restarted: the distance, fixes and fast stretches
+    /// saved before. The next fix starts a new point, so the time in between adds no distance.
+    mutating func restore(meters savedMeters: Double, fixes savedFixes: Int, fast savedFast: [Double]) {
+        meters = savedMeters.isFinite ? max(0, savedMeters) : 0
+        fixes = max(0, savedFixes)
+        fast = []
+        var index = 0
+        while index + 1 < savedFast.count {
+            addFast(start: Int64(savedFast[index]), end: Int64(savedFast[index + 1]))
+            index += 2
+        }
+        point = nil
+    }
 
     /// The fast stretches as start, end, start, end, … in ms since 1970.
     var fastList: [Double] {

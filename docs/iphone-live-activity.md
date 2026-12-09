@@ -9,7 +9,7 @@ GameRun visar två Live Activities. Båda ritas av samma tillägg, så stegen ne
   - **Avsluta och lås** öppnar GameRun, som låser apparna och lägger tillbaka minuterna som var kvar.
   - Avslutas skärmtiden i appen försvinner aktiviteten direkt.
   - Begränsning: när GameRun ligger i bakgrunden visas skärmtiden bara på låsskärmen, inte i Dynamic Island. Annars skulle den bli kvar efter sluttiden om GameRun inte körs. Apple låter bara en server ta bort en aktiv Live Activity när appen inte körs.
-- **Pass:** se nedan.
+- **Pass:** se nedan. Ett pass avslutas bara med **Avsluta pass**. Det fortsätter om barnet går till en annan skärm eller stänger GameRun, och GameRun fortsätter det när appen öppnas igen. Medan GameRun är tvångsstängd mäter iPhone ingen sträcka, eftersom Apple inte startar om appen för det.
 
 
 När barnet startar ett pass visas det på låsskärmen och i Dynamic Island som en Live Activity:

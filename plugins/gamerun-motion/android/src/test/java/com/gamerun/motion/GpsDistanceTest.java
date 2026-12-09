@@ -120,4 +120,28 @@ public class GpsDistanceTest {
         gps.add(LAT + 300 * DEGREE_PER_METER, LON, 5, 240_000);
         assertEquals(300, gps.meters(), 1);
     }
+
+    @Test
+    public void continuesASavedPassWithoutCountingTheGap() {
+        GpsDistance gps = new GpsDistance();
+        gps.restore(1234.5, 40, new long[] { 1_000, 2_000, 200_000, 210_000 });
+        assertEquals(1234.5, gps.meters(), 0.001);
+        assertEquals(40, gps.fixes());
+        assertArrayEquals(new long[] { 1_000, 2_000, 200_000, 210_000 }, gps.fast());
+        // The first fix after the restart only starts a new point, however far away it is.
+        gps.add(59.3300, 18.0600, 5, 300_000);
+        assertEquals(1234.5, gps.meters(), 0.001);
+        gps.restore(Double.NaN, -3, null);
+        assertEquals(0, gps.meters(), 0);
+        assertEquals(0, gps.fixes());
+        assertArrayEquals(new long[0], gps.fast());
+    }
+
+    @Test
+    public void savedStretchesReadBackTheSame() {
+        assertArrayEquals(new long[] { 1, 2, 3, 4 }, PassGps.parse(PassGps.join(new long[] { 1, 2, 3, 4 })));
+        assertArrayEquals(new long[0], PassGps.parse(""));
+        assertArrayEquals(new long[] { 5, 6 }, PassGps.parse("5,6,7"));
+        assertArrayEquals(new long[0], PassGps.parse("a,b"));
+    }
 }

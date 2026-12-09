@@ -76,6 +76,7 @@ vi.mock('@/hooks/useMovementFormula', () => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  localStorage.clear();
   mocks.search = '';
   mocks.gpsStatus = 'running';
   mocks.gpsMeters = 150;
@@ -390,10 +391,46 @@ it('shows the pass on the lock screen and ends it from there', async () => {
   expect(mocks.endPassLive).toHaveBeenCalledWith(id, { minutes: 1, balance: 11 });
 });
 
-it('takes a pass that was never saved off the lock screen', async () => {
+it('keeps a pass running when the screen closes and continues it when it opens again', async () => {
   await startPass();
   await waitFor(() => expect(mocks.startPassLive).toHaveBeenCalled());
   const id = mocks.startPassLive.mock.calls[0]?.[0].sessionId as string;
+  const saved = JSON.parse(localStorage.getItem('gamerun.activePass.child-profile')!);
+  expect(saved.id).toBe(id);
   cleanup();
-  expect(mocks.endPassLive).toHaveBeenCalledWith(id);
+  expect(mocks.endPassLive).not.toHaveBeenCalled();
+  expect(mocks.stopPassDistance).not.toHaveBeenCalled();
+
+  // Opened again (GameRun restarted): the same pass, from its start, without a new tap.
+  mocks.startPassLive.mockClear();
+  render(<Pass />);
+  expect(await screen.findByRole('button', { name: 'Avsluta pass' })).toBeInTheDocument();
+  await waitFor(() => expect(mocks.startPassLive).toHaveBeenCalledWith(expect.objectContaining({ sessionId: id, startedAt: saved.startedAt })));
+  expect(screen.queryByRole('button', { name: 'Starta pass' })).not.toBeInTheDocument();
+});
+
+it('ends only with Avsluta pass, and then forgets the running pass', async () => {
+  mocks.getPassData.mockResolvedValue({ steps: 200, distance: 110, activeMinutes: 1 });
+  mocks.rpc.mockResolvedValue({ data: { earned_minutes: 1, balance: 11 }, error: null });
+  fireEvent.click(await startPass());
+  await screen.findByText('Bra jobbat!');
+  expect(localStorage.getItem('gamerun.activePass.child-profile')).toBeNull();
+});
+
+it('ends a continued pass when the lock screen sent the child here with ?avsluta', async () => {
+  const id = '22222222-2222-4222-8222-222222222222';
+  localStorage.setItem('gamerun.activePass.child-profile', JSON.stringify({ id, startedAt: Date.now() - 600_000 }));
+  mocks.search = `del=rorelse&avsluta=${id}`;
+  mocks.getPassData.mockResolvedValue({ steps: 1000, distance: 700, activeMinutes: 10 });
+  mocks.rpc.mockResolvedValue({ data: { earned_minutes: 5, balance: 15 }, error: null });
+  render(<Pass />);
+  await screen.findByText('Bra jobbat!');
+  expect(mocks.rpc).toHaveBeenCalledTimes(1);
+  expect(mocks.rpc).toHaveBeenCalledWith('complete_step_pass', expect.objectContaining({ p_id: id }));
+});
+
+it('does not continue a pass saved too long ago', async () => {
+  localStorage.setItem('gamerun.activePass.child-profile', JSON.stringify({ id: '33333333-3333-4333-8333-333333333333', startedAt: Date.now() - 25 * 3600_000 }));
+  render(<Pass />);
+  expect(screen.getByRole('button', { name: 'Starta pass' })).toBeInTheDocument();
 });

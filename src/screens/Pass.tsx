@@ -15,6 +15,7 @@ import { markMovedToday } from "@/lib/notifications";
 import { healthKitService } from "@/services/healthKit";
 import { startPassDistance, stopPassDistance, watchPassData, watchPassDistance, type PassGpsResult, type PassGpsStatus } from "@/services/passTracking";
 import { endPassLive, loadBalance, onPassEndRequested, startPassLive, updatePassLive } from "@/services/passLive";
+import { clearActivePass, loadActivePass, saveActivePass } from "@/lib/active-pass";
 import { addStepSample, fastStepsByDay, MAX_PASS_KMH, movingTooFast, recordFastSteps, stepsInStretches, type FastStretch, type StepSample } from "@/lib/pass-speed";
 import { supabase } from "@/integrations/supabase/client";
 import { AppScreen } from "@/components/layout/AppScreen";
@@ -273,13 +274,8 @@ export default function Pass() {
     });
   }, [isActive, session, saving, gpsRunning]);
 
-  // Leaving the screen ends a pass that was not saved: stop its GPS and take it off the lock screen.
-  useEffect(() => () => {
-    if (passIdRef.current) {
-      void stopPassDistance(passIdRef.current);
-      void endPassLive(passIdRef.current);
-    }
-  }, []);
+  // Leaving the screen, closing GameRun or restarting the phone does not end a pass: only "Avsluta pass"
+  // does. Its GPS and the lock screen go on, and this screen continues it when it opens again.
 
   // The lock screen counts the minutes from the phone's own steps and GPS; the app adds the steps to
   // leave out (too fast) and its own count, at most every 2 seconds.
@@ -307,6 +303,51 @@ export default function Pass() {
     );
   }, [isActive, session, saving]);
 
+  // Runs a pass: a new one, or one that was running when this screen (or GameRun) was closed.
+  const beginPass = useCallback((id: string, startTime: Date) => {
+    passIdRef.current = id;
+    stepSamplesRef.current = [{ at: startTime.getTime(), steps: 0 }];
+    setFastStretches([]);
+    setSession({ id, startTime });
+    endTimeRef.current = null;
+    endGpsRef.current = null;
+    setGps({ status: "starting", meters: null });
+    // The pass on the lock screen, with the balance once it is read.
+    void (async () => {
+      const [status, balance] = await Promise.all([
+        startPassLive({
+          sessionId: id,
+          startedAt: startTime.getTime(),
+          balance: null,
+          stepsPerMinute: formula.stepsPerMinute,
+          minutesPerKm: formula.minutesPerKm,
+        }),
+        profile ? loadBalance(profile.id) : Promise.resolve(null),
+      ]);
+      if (status === "shown" && balance !== null && passIdRef.current === id) await updatePassLive(id, { balance });
+    })();
+    // GPS starts alongside (it may ask for location first); the pass runs either way. A pass that is
+    // continued gets the distance the phone saved for it.
+    void startPassDistance(id).then((status) => {
+      if (passIdRef.current !== id) return;
+      setGps((current) => ({ status, meters: status === "running" ? (current.meters ?? 0) : null }));
+    });
+    setPassData({ steps: 0, distance: 0, activeMinutes: 0 });
+    setSyncError(false);
+    setElapsedSeconds(Math.max(0, Math.floor((Date.now() - startTime.getTime()) / 1000)));
+    setIsActive(true);
+    setView("active");
+  }, [formula.stepsPerMinute, formula.minutesPerKm, profile]);
+
+  // A pass that was running when GameRun or this screen was closed goes on where it was.
+  const resumedRef = useRef(false);
+  useEffect(() => {
+    if (!profile?.id || resumedRef.current || passIdRef.current) return;
+    resumedRef.current = true;
+    const saved = loadActivePass(profile.id);
+    if (saved) beginPass(saved.id, new Date(saved.startedAt));
+  }, [profile?.id, beginPass]);
+
   // One tap starts the pass: no separate "ready" screen.
   const handleStart = useCallback(async () => {
     if (starting || session) return;
@@ -323,46 +364,14 @@ export default function Pass() {
 
       const id = crypto.randomUUID();
       const startTime = new Date();
-      passIdRef.current = id;
-      stepSamplesRef.current = [{ at: startTime.getTime(), steps: 0 }];
-      setFastStretches([]);
-      setSession({ id, startTime });
-      endTimeRef.current = null;
-      endGpsRef.current = null;
-      setGps({ status: "starting", meters: null });
-      // The pass on the lock screen, with the balance once it is read.
-      void (async () => {
-        const [status, balance] = await Promise.all([
-          startPassLive({
-            sessionId: id,
-            startedAt: startTime.getTime(),
-            balance: null,
-            stepsPerMinute: formula.stepsPerMinute,
-            minutesPerKm: formula.minutesPerKm,
-          }),
-          profile ? loadBalance(profile.id) : Promise.resolve(null),
-        ]);
-        if (status === "shown" && balance !== null && passIdRef.current === id) await updatePassLive(id, { balance });
-      })();
-      // GPS starts alongside (it may ask for location first); the pass runs either way.
-      void startPassDistance(id).then((status) => {
-        if (passIdRef.current !== id) {
-          if (status === "running") void stopPassDistance(id);
-          return;
-        }
-        setGps({ status, meters: status === "running" ? 0 : null });
-      });
-      setPassData({ steps: 0, distance: 0, activeMinutes: 0 });
-      setSyncError(false);
-      setElapsedSeconds(0);
-      setIsActive(true);
-      setView("active");
+      if (profile) saveActivePass(profile.id, { id, startedAt: startTime.getTime() });
+      beginPass(id, startTime);
     } catch {
       toast.error("Kunde inte starta passet. Försök igen.");
     } finally {
       setStarting(false);
     }
-  }, [hasPermission, starting, session, formula.stepsPerMinute, formula.minutesPerKm, profile]);
+  }, [hasPermission, starting, session, profile, beginPass]);
 
   const handleEnd = useCallback(async () => {
     if (!session || !profile || endingRef.current) return;
@@ -415,6 +424,7 @@ export default function Pass() {
         challenges: saved.challenges,
       });
       passIdRef.current = null;
+      clearActivePass(profile.id);
       refreshChallenges();
       setSession(null);
       setIsActive(false);
@@ -444,6 +454,15 @@ export default function Pass() {
       }),
     [],
   );
+
+  // Opened from "Avsluta pass" on the lock screen while another screen was shown (PassEndBridge).
+  const endAskedRef = useRef<string | null>(null);
+  const askedToEnd = searchParams.get("avsluta");
+  useEffect(() => {
+    if (!askedToEnd || !session || askedToEnd !== session.id || endAskedRef.current === askedToEnd) return;
+    endAskedRef.current = askedToEnd;
+    void endRef.current();
+  }, [askedToEnd, session]);
 
   // Minnesträning: the day's exercise in focus mode.
   if (memoryOpen) {
