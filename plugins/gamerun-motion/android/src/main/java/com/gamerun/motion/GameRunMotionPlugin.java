@@ -1,6 +1,7 @@
 package com.gamerun.motion;
 
 import android.Manifest;
+import android.app.NotificationManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -30,6 +31,9 @@ import com.getcapacitor.annotation.PermissionCallback;
  *
  * startDistance/distance/stopDistance measure the pass's distance with GPS (PassLocationService),
  * which the database uses to check that the steps were taken while moving.
+ *
+ * startLive/updateLive/endLive show the running pass on the lock screen (PassLive); "Avsluta pass"
+ * there opens GameRun and sends "passEndRequested" to the pass screen.
  */
 @CapacitorPlugin(
     name = "GameRunMotion",
@@ -188,6 +192,65 @@ public class GameRunMotionPlugin extends Plugin implements SensorEventListener {
         call.resolve(result);
     }
 
+    /** Shows the running pass on the lock screen. Resolves { status: "shown" | "off" }. */
+    @PluginMethod
+    public void startLive(PluginCall call) {
+        String id = call.getString("sessionId");
+        Double started = call.getDouble("startedAt");
+        if (id == null || id.isEmpty() || id.length() > 64 || started == null) {
+            call.reject("Okänt pass.");
+            return;
+        }
+        PassLive.start(
+            getContext(),
+            id,
+            started.longValue(),
+            call.getInt("balance", -1),
+            call.getInt("stepsPerMinute", 200),
+            call.getInt("minutesPerKm", 0)
+        );
+        // Android 13+ hides it when notifications are off for GameRun.
+        NotificationManager manager = (NotificationManager) getContext().getSystemService(Context.NOTIFICATION_SERVICE);
+        boolean allowed = manager != null && manager.areNotificationsEnabled();
+        JSObject result = new JSObject();
+        result.put("status", allowed ? "shown" : "off");
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void updateLive(PluginCall call) {
+        PassLive.fromApp(
+            getContext(),
+            call.getString("sessionId"),
+            call.getInt("steps", -1),
+            call.getInt("fastSteps", -1),
+            call.getInt("balance", -1)
+        );
+        call.resolve();
+    }
+
+    /** With minutes: the pass is saved and the result shows for a while; without: it goes at once. */
+    @PluginMethod
+    public void endLive(PluginCall call) {
+        String id = call.getString("sessionId");
+        Integer minutes = call.getInt("minutes");
+        if (minutes != null) PassLive.saved(getContext(), id, minutes, call.getInt("balance", -1));
+        else PassLive.cancel(getContext(), id);
+        call.resolve();
+    }
+
+    /** "Avsluta pass" on the lock screen opened GameRun. */
+    @Override
+    protected void handleOnNewIntent(Intent intent) {
+        super.handleOnNewIntent(intent);
+        String id = intent == null ? null : intent.getStringExtra(PassLive.EXTRA_END);
+        if (id == null) return;
+        intent.removeExtra(PassLive.EXTRA_END);
+        JSObject data = new JSObject();
+        data.put("sessionId", id);
+        notifyListeners("passEndRequested", data, true);
+    }
+
     private JSObject reading(String id) {
         JSObject result = new JSObject();
         result.put("meters", PassGps.meters(id));
@@ -208,6 +271,7 @@ public class GameRunMotionPlugin extends Plugin implements SensorEventListener {
             PassGps.stopAll();
             getContext().stopService(new Intent(getContext(), PassLocationService.class));
         }
+        PassLive.cancel(getContext(), null);
         super.handleOnDestroy();
     }
 
@@ -231,6 +295,7 @@ public class GameRunMotionPlugin extends Plugin implements SensorEventListener {
             sent = Math.max(sent, steps);
             steps = sent;
         }
+        PassLive.sensorSteps(getContext(), id, steps);
         JSObject data = new JSObject();
         data.put("sessionId", id);
         data.put("steps", steps);

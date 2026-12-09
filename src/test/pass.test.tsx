@@ -15,6 +15,10 @@ const mocks = vi.hoisted(() => ({
   getStepsBetween: vi.fn(),
   challenges: [] as unknown[],
   refreshChallenges: vi.fn(),
+  startPassLive: vi.fn(),
+  updatePassLive: vi.fn(),
+  endPassLive: vi.fn(),
+  onEndRequested: undefined as undefined | ((sessionId: string | undefined) => void),
 }));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ profile: { id: 'child-profile' } }) }));
 vi.mock('@/lib/router-compat', () => ({
@@ -46,6 +50,16 @@ vi.mock('@/services/passTracking', () => ({
   watchPassDistance: (_id: string, onReading: typeof mocks.onGps) => { mocks.onGps = onReading; return () => {}; },
   stopPassDistance: mocks.stopPassDistance,
 }));
+vi.mock('@/services/passLive', () => ({
+  startPassLive: mocks.startPassLive,
+  updatePassLive: mocks.updatePassLive,
+  endPassLive: mocks.endPassLive,
+  loadBalance: async () => 10,
+  onPassEndRequested: (callback: (sessionId: string | undefined) => void) => {
+    mocks.onEndRequested = callback;
+    return () => { mocks.onEndRequested = undefined; };
+  },
+}));
 vi.mock('@/hooks/useMovementChallenges', () => ({
   useMovementChallenges: () => ({ challenges: mocks.challenges, ready: true, loading: false, refresh: mocks.refreshChallenges, claims: [], claimsReady: false }),
   claimMovementChallenge: vi.fn(),
@@ -68,6 +82,7 @@ beforeEach(() => {
   mocks.fast = [];
   mocks.stopPassDistance.mockImplementation(async () => ({ meters: mocks.gpsMeters, fast: mocks.fast }));
   mocks.getStepsBetween.mockResolvedValue(0);
+  mocks.startPassLive.mockResolvedValue('shown');
   // 300 m saved today and 4.5 km this week.
   mocks.challenges = withoutProgress(DEFAULT_CHALLENGES)
     .filter((challenge) => challenge.id === 'dag-1km' || challenge.id === 'vecka-5km')
@@ -357,4 +372,28 @@ it('saves the pass without the steps taken faster than 25 km/h and keeps them ou
   expect(to.getTime()).toBeLessThanOrEqual(Date.now());
   expect(screen.getByText(/^300 steg när du åkte snabbare än 25 km\/h räknas inte\./)).toBeInTheDocument();
   expect(fastStepsOn('child-profile', format(new Date(), 'yyyy-MM-dd'))).toBe(300);
+});
+
+it('shows the pass on the lock screen and ends it from there', async () => {
+  mocks.getPassData.mockResolvedValue({ steps: 200, distance: 110, activeMinutes: 1 });
+  mocks.rpc.mockResolvedValue({ data: { earned_minutes: 1, balance: 11 }, error: null });
+  await startPass();
+  await waitFor(() => expect(mocks.startPassLive).toHaveBeenCalledWith(expect.objectContaining({ balance: null, stepsPerMinute: 200, minutesPerKm: 2 })));
+  const id = mocks.startPassLive.mock.calls[0]?.[0].sessionId as string;
+  await waitFor(() => expect(mocks.updatePassLive).toHaveBeenCalledWith(id, { balance: 10 }));
+
+  mocks.onEndRequested?.('another-pass');
+  expect(mocks.rpc).not.toHaveBeenCalled();
+  mocks.onEndRequested?.(id);
+  await screen.findByText('Bra jobbat!');
+  expect(mocks.rpc).toHaveBeenCalledTimes(1);
+  expect(mocks.endPassLive).toHaveBeenCalledWith(id, { minutes: 1, balance: 11 });
+});
+
+it('takes a pass that was never saved off the lock screen', async () => {
+  await startPass();
+  await waitFor(() => expect(mocks.startPassLive).toHaveBeenCalled());
+  const id = mocks.startPassLive.mock.calls[0]?.[0].sessionId as string;
+  cleanup();
+  expect(mocks.endPassLive).toHaveBeenCalledWith(id);
 });

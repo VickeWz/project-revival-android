@@ -11,7 +11,10 @@ public class GameRunMotionPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManager
         CAPPluginMethod(name: "stop", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "startDistance", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "distance", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "stopDistance", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "stopDistance", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "startLive", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "updateLive", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "endLive", returnType: CAPPluginReturnPromise)
     ]
     private let pedometer = CMPedometer()
     private var sessionId: String?
@@ -21,6 +24,69 @@ public class GameRunMotionPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManager
     private var distanceSession: String?
     private var gps = GpsDistance()
     private var pendingDistanceCall: CAPPluginCall?
+
+    // The running pass on the lock screen (Live Activity, PassLiveActivity.swift).
+    private let live = PassLiveController()
+
+    public override func load() {
+        // "Avsluta pass" on the lock screen opens gamerun://pass/avsluta?id=…
+        NotificationCenter.default.addObserver(self, selector: #selector(openedURL(_:)), name: .capacitorOpenURL, object: nil)
+        // A pass left on the lock screen by an app that was closed during the pass.
+        DispatchQueue.main.async { PassLiveController.endAll(except: nil) }
+    }
+
+    @objc private func openedURL(_ notification: Notification) {
+        guard let object = notification.object as? [String: Any?],
+              let url = object["url"] as? URL,
+              url.scheme == "gamerun", url.host == "pass", url.path == "/avsluta" else { return }
+        let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "id" })?.value
+        var data: [String: Any] = [:]
+        if let id = id { data["sessionId"] = id }
+        notifyListeners("passEndRequested", data: data, retainUntilConsumed: true)
+    }
+
+    /// Shows the running pass on the lock screen. Resolves { status: "shown" | "off" | "unavailable" }.
+    @objc func startLive(_ call: CAPPluginCall) {
+        guard let id = call.getString("sessionId"), !id.isEmpty, id.count <= 64,
+              let milliseconds = call.getDouble("startedAt") else {
+            call.reject("Okänt pass.")
+            return
+        }
+        DispatchQueue.main.async {
+            let status = self.live.start(
+                id: id,
+                startedAt: Date(timeIntervalSince1970: milliseconds / 1000),
+                balance: call.getInt("balance") ?? -1,
+                stepsPerMinute: call.getInt("stepsPerMinute") ?? 200,
+                minutesPerKm: call.getInt("minutesPerKm") ?? 0
+            )
+            if status == "shown", id == self.distanceSession { self.live.moved(id: id, meters: self.gps.meters) }
+            call.resolve(["status": status])
+        }
+    }
+
+    /// The app's own step count (Hälsa when Core Motion has none), the steps taken too fast, and the balance.
+    @objc func updateLive(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            if let id = call.getString("sessionId") {
+                self.live.fromApp(id: id, steps: call.getInt("steps") ?? -1, fast: call.getInt("fastSteps") ?? -1, balance: call.getInt("balance") ?? -1)
+            }
+            call.resolve()
+        }
+    }
+
+    /// With minutes: the pass is saved and the result stays a while; without: it goes at once.
+    @objc func endLive(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            let id = call.getString("sessionId")
+            if let id = id, let minutes = call.getInt("minutes") {
+                self.live.saved(id: id, minutes: minutes, balance: call.getInt("balance") ?? -1)
+            } else {
+                self.live.cancel(id: id)
+            }
+            call.resolve()
+        }
+    }
 
     @objc func start(_ call: CAPPluginCall) {
         guard let id = call.getString("sessionId"), let milliseconds = call.getDouble("startedAt") else {
@@ -55,6 +121,7 @@ public class GameRunMotionPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManager
                         return
                     }
                     guard let data = data else { return }
+                    self.live.sensor(id: id, steps: data.numberOfSteps.intValue)
                     var payload: [String: Any] = ["sessionId": id, "steps": data.numberOfSteps.intValue]
                     if let distance = data.distance { payload["distance"] = distance.doubleValue }
                     self.notifyListeners("motionUpdate", data: payload)
@@ -153,6 +220,7 @@ public class GameRunMotionPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManager
             manager.showsBackgroundLocationIndicator = true
         }
         manager.startUpdatingLocation()
+        live.moved(id: distanceSession, meters: 0)
         call.resolve(["status": "running"])
     }
 
@@ -166,6 +234,7 @@ public class GameRunMotionPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManager
                 millis: Int64(location.timestamp.timeIntervalSince1970 * 1000)
             )
         }
+        live.moved(id: distanceSession, meters: gps.meters)
     }
 
     public func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
@@ -206,6 +275,7 @@ public class GameRunMotionPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManager
     }
 
     deinit {
+        NotificationCenter.default.removeObserver(self)
         pedometer.stopUpdates()
         locationManager?.stopUpdatingLocation()
     }

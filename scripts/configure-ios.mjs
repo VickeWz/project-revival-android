@@ -24,7 +24,22 @@ let modes = '';
 try { modes = execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Print :UIBackgroundModes', plist], { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }); } catch {}
 if (!modes) execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Add :UIBackgroundModes array', plist]);
 if (!/^\s*location\s*$/m.test(modes)) execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Add :UIBackgroundModes:0 string location', plist]);
+// The running pass on the lock screen (Live Activity) and its "Avsluta pass" link, gamerun://pass/avsluta.
+const plistGet = (key) => { try { return execFileSync('/usr/libexec/PlistBuddy', ['-c', `Print :${key}`, plist], { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim(); } catch { return ''; } };
+if (plistGet('NSSupportsLiveActivities') !== 'true') {
+  try { execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Delete :NSSupportsLiveActivities', plist], { stdio: 'pipe' }); } catch {}
+  execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Add :NSSupportsLiveActivities bool true', plist]);
+}
+if (!/^\s*gamerun\s*$/m.test(plistGet('CFBundleURLTypes'))) {
+  if (!plistGet('CFBundleURLTypes')) execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Add :CFBundleURLTypes array', plist]);
+  const index = (plistGet('CFBundleURLTypes').match(/^\s{4}Dict \{/gm) ?? []).length;
+  execFileSync('/usr/libexec/PlistBuddy', ['-c', `Add :CFBundleURLTypes:${index} dict`, plist]);
+  execFileSync('/usr/libexec/PlistBuddy', ['-c', `Add :CFBundleURLTypes:${index}:CFBundleURLName string com.axel.gamerun.pass`, plist]);
+  execFileSync('/usr/libexec/PlistBuddy', ['-c', `Add :CFBundleURLTypes:${index}:CFBundleURLSchemes array`, plist]);
+  execFileSync('/usr/libexec/PlistBuddy', ['-c', `Add :CFBundleURLTypes:${index}:CFBundleURLSchemes:0 string gamerun`, plist]);
+}
 console.log('Motion, Apple Health and location privacy descriptions and the location background mode are configured. Enable HealthKit in Xcode Signing & Capabilities.');
+console.log('Passet på låsskärmen: NSSupportsLiveActivities och länken gamerun:// är satta. Lägg till tillägget enligt docs/iphone-live-activity.md.');
 console.log('Skärmtid: följ docs/iphone-screen-time.md för Family Controls, App Groups och monitor-tillägget. Dessa kräver Xcode och korrekt signering.');
 // Screen Time requires iOS 16; cap sync regenerates CapApp-SPM with iOS 15.
 import { readFileSync, writeFileSync } from 'node:fs';

@@ -20,11 +20,12 @@ import android.os.Looper;
  * Keeps the GPS on during a pass, also with the screen off or the phone in a pocket, as a
  * foreground service with a notification ("Pass pågår"). Android gives an app in the background
  * only a few locations an hour, so without this a pass would measure almost nothing. It only adds
- * up the distance (PassGps); no route or position is saved or sent.
+ * up the distance (PassGps); no route or position is saved or sent. While the app shows the pass on
+ * the lock screen (PassLive), that is this service's notification.
  */
 public class PassLocationService extends Service implements LocationListener {
-    private static final String CHANNEL = "gamerun.pass";
-    private static final int NOTIFICATION_ID = 4711;
+    private static final String CHANNEL = "gamerun.pass.gps";
+    private static final int NOTIFICATION_ID = PassLive.NOTIFICATION_ID;
     private LocationManager locations;
     private boolean listening;
 
@@ -69,6 +70,8 @@ public class PassLocationService extends Service implements LocationListener {
     }
 
     private Notification notification() {
+        if (PassLive.active()) return PassLive.current(this);
+        // An app build that does not show the pass on the lock screen.
         NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         if (manager != null) {
             NotificationChannel channel = new NotificationChannel(CHANNEL, "Pass", NotificationManager.IMPORTANCE_LOW);
@@ -91,6 +94,7 @@ public class PassLocationService extends Service implements LocationListener {
     public void onLocationChanged(Location location) {
         if (location == null || !location.hasAccuracy()) return;
         PassGps.add(location.getLatitude(), location.getLongitude(), location.getAccuracy(), location.getTime());
+        PassLive.moved(this);
     }
 
     // Abstract before Android 11: without these an older phone stops the app on the first status change.
@@ -108,6 +112,7 @@ public class PassLocationService extends Service implements LocationListener {
     @Override
     public void onTaskRemoved(Intent rootIntent) {
         PassGps.stopAll();
+        PassLive.cancel(this, null);
         stopSelf();
     }
 
@@ -115,6 +120,8 @@ public class PassLocationService extends Service implements LocationListener {
     public void onDestroy() {
         if (listening && locations != null) locations.removeUpdates(this);
         listening = false;
+        // The GPS stops when the pass ends, before it is saved: the lock screen pass stays until then.
+        stopForeground(PassLive.active() ? STOP_FOREGROUND_DETACH : STOP_FOREGROUND_REMOVE);
         super.onDestroy();
     }
 }

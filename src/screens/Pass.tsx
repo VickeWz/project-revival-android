@@ -14,6 +14,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { markMovedToday } from "@/lib/notifications";
 import { healthKitService } from "@/services/healthKit";
 import { startPassDistance, stopPassDistance, watchPassData, watchPassDistance, type PassGpsResult, type PassGpsStatus } from "@/services/passTracking";
+import { endPassLive, loadBalance, onPassEndRequested, startPassLive, updatePassLive } from "@/services/passLive";
 import { addStepSample, fastStepsByDay, MAX_PASS_KMH, movingTooFast, recordFastSteps, stepsInStretches, type FastStretch, type StepSample } from "@/lib/pass-speed";
 import { supabase } from "@/integrations/supabase/client";
 import { AppScreen } from "@/components/layout/AppScreen";
@@ -272,10 +273,24 @@ export default function Pass() {
     });
   }, [isActive, session, saving, gpsRunning]);
 
-  // Leaving the screen ends a pass that was not saved: stop its GPS (and its notification).
+  // Leaving the screen ends a pass that was not saved: stop its GPS and take it off the lock screen.
   useEffect(() => () => {
-    if (passIdRef.current) void stopPassDistance(passIdRef.current);
+    if (passIdRef.current) {
+      void stopPassDistance(passIdRef.current);
+      void endPassLive(passIdRef.current);
+    }
   }, []);
+
+  // The lock screen counts the minutes from the phone's own steps and GPS; the app adds the steps to
+  // leave out (too fast) and its own count, at most every 2 seconds.
+  const liveSentRef = useRef(0);
+  useEffect(() => {
+    if (!isActive || !session || saving) return;
+    const now = Date.now();
+    if (now - liveSentRef.current < 2000) return;
+    liveSentRef.current = now;
+    void updatePassLive(session.id, { steps: passData.steps, fastSteps: liveFastSteps });
+  }, [isActive, session, saving, passData.steps, liveFastSteps]);
 
   // Replace cumulative session samples; never add a polled total again.
   useEffect(() => {
@@ -315,6 +330,20 @@ export default function Pass() {
       endTimeRef.current = null;
       endGpsRef.current = null;
       setGps({ status: "starting", meters: null });
+      // The pass on the lock screen, with the balance once it is read.
+      void (async () => {
+        const [status, balance] = await Promise.all([
+          startPassLive({
+            sessionId: id,
+            startedAt: startTime.getTime(),
+            balance: null,
+            stepsPerMinute: formula.stepsPerMinute,
+            minutesPerKm: formula.minutesPerKm,
+          }),
+          profile ? loadBalance(profile.id) : Promise.resolve(null),
+        ]);
+        if (status === "shown" && balance !== null && passIdRef.current === id) await updatePassLive(id, { balance });
+      })();
       // GPS starts alongside (it may ask for location first); the pass runs either way.
       void startPassDistance(id).then((status) => {
         if (passIdRef.current !== id) {
@@ -333,7 +362,7 @@ export default function Pass() {
     } finally {
       setStarting(false);
     }
-  }, [hasPermission, starting, session]);
+  }, [hasPermission, starting, session, formula.stepsPerMinute, formula.minutesPerKm, profile]);
 
   const handleEnd = useCallback(async () => {
     if (!session || !profile || endingRef.current) return;
@@ -369,6 +398,8 @@ export default function Pass() {
         activeMinutes: finalData.activeMinutes,
         gpsMeters,
       });
+      // The lock screen shows the result for a while.
+      void endPassLive(session.id, { minutes: saved.earnedMinutes + saved.challengeMinutes, balance: saved.balance });
       // A finished pass: no reminder to move today.
       if (profile?.id) markMovedToday(profile.id);
 
@@ -398,6 +429,21 @@ export default function Pass() {
       setSaving(false);
     }
   }, [session, profile, loadHistory, refreshChallenges]);
+
+  // "Avsluta pass" on the lock screen opened GameRun: end and save this pass as with the button.
+  const endRef = useRef(handleEnd);
+  useEffect(() => {
+    endRef.current = handleEnd;
+  }, [handleEnd]);
+  useEffect(
+    () =>
+      onPassEndRequested((id) => {
+        const running = passIdRef.current;
+        if (!running || (id && id !== running)) return;
+        void endRef.current();
+      }),
+    [],
+  );
 
   // Minnesträning: the day's exercise in focus mode.
   if (memoryOpen) {
