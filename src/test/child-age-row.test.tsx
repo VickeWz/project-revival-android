@@ -37,7 +37,8 @@ it("shows the child's age and lets the parent change it, keeping their own formu
   fireEvent.click(screen.getByRole("button", { name: /Ålder/ }));
   expect(await screen.findByRole("dialog", { name: "Hur gammal är Elsa?" })).toBeInTheDocument();
   expect(screen.getByRole("radio", { name: "10 år" })).toHaveAttribute("aria-checked", "true");
-  expect(screen.getAllByRole("radio")).toHaveLength(15);
+  expect(screen.getAllByRole("radio")).toHaveLength(16);
+  expect(screen.getByRole("radio", { name: "20+ år" })).toHaveTextContent("20+");
 
   fireEvent.click(screen.getByRole("radio", { name: "12 år" }));
   await waitFor(() =>
@@ -45,6 +46,23 @@ it("shows the child's age and lets the parent change it, keeping their own formu
   );
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(mocks.success).toHaveBeenCalledWith("Elsa räknas som 12 år", { description: "Gäller steg och pass från nu." });
+});
+
+it("offers 20+ and shows anyone 20 or older as 20+", async () => {
+  renderRow();
+  fireEvent.click(screen.getByRole("button", { name: /Ålder/ }));
+  fireEvent.click(await screen.findByRole("radio", { name: "20+ år" }));
+  await waitFor(() =>
+    expect(mocks.save).toHaveBeenCalledWith({ birthYear: birthYearForAge(20), stepsPerMinute: 300, minutesPerKm: 4, dailyStepsMaxMinutes: 90 }),
+  );
+  expect(mocks.success).toHaveBeenCalledWith("Elsa räknas som 20+ år", { description: "Gäller steg och pass från nu." });
+  cleanup();
+
+  mocks.state.settings = { birthYear: birthYearForAge(23), stepsPerMinute: null, minutesPerKm: null, dailyStepsMaxMinutes: null };
+  renderRow();
+  expect(screen.getByText("20+ år")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /Ålder/ }));
+  expect(await screen.findByRole("radio", { name: "20+ år" })).toHaveAttribute("aria-checked", "true");
 });
 
 it("says when no age is saved", () => {

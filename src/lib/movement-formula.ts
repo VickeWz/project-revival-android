@@ -73,9 +73,22 @@ export const UNKNOWN_AGE = 12;
 /** Steps for one point, by age 8 to 18 (the database has the same list). */
 const STEPS_BY_AGE = [130, 140, 150, 160, 175, 190, 205, 220, 235, 250, 260] as const;
 
-/** Ages a child can give when the account is created, and the birth years a parent can choose. */
+/**
+ * Ages a child can give when the account is created, and the ages a parent can choose. The oldest,
+ * 20, is shown as "20+" and saved as the birth year for 20 this year (Lovable prompt 18; the database
+ * took 5–19 at sign-up before it).
+ */
 export const MIN_CHILD_AGE = 5;
-export const MAX_CHILD_AGE = 19;
+export const MAX_CHILD_AGE = 20;
+
+/** "12", or "20+" for 20 and older. */
+export const ageLabel = (age: number) => (age >= MAX_CHILD_AGE ? `${MAX_CHILD_AGE}+` : String(age));
+
+/** "12 år", or "20+ år" for 20 and older. */
+export const ageText = (age: number) => `${ageLabel(age)} år`;
+
+/** The choice that shows an age as selected: everyone 20 or older is "20+". */
+export const ageChoiceFor = (age: number | null) => (age === null ? null : Math.min(age, MAX_CHILD_AGE));
 
 const stockholmYear = (now: Date) =>
   Number(
@@ -101,7 +114,7 @@ export function birthYearForAge(age: number, now = new Date()): number {
 export const childAgeChoices = (): number[] =>
   Array.from({ length: MAX_CHILD_AGE - MIN_CHILD_AGE + 1 }, (_, index) => MIN_CHILD_AGE + index);
 
-/** Birth years a parent can choose: ages 5 to 19 this year, youngest first. */
+/** Birth years a parent can choose: ages 5 to 20 (20+) this year, youngest first. */
 export function birthYearChoices(now = new Date()): number[] {
   return childAgeChoices().map((age) => birthYearForAge(age, now));
 }

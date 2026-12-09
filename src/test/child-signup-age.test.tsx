@@ -25,13 +25,25 @@ it("asks a child for their age and sends it as a birth year", async () => {
   const age = screen.getByLabelText("Ålder");
   expect(age).toBeRequired();
   expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(
-    ["Välj ålder", ...Array.from({ length: 15 }, (_, index) => `${5 + index} år`)],
+    ["Välj ålder", ...Array.from({ length: 15 }, (_, index) => `${5 + index} år`), "20+ år"],
   );
   fillIn();
   fireEvent.change(age, { target: { value: "12" } });
   fireEvent.click(screen.getByRole("button", { name: /^Skapa konto$/ }));
   await waitFor(() =>
     expect(mocks.signUp).toHaveBeenCalledWith("child-check@example.com", "child-fixture", "Test", "child", birthYearForAge(12)),
+  );
+});
+
+it("lets a child choose 20+, sent as the birth year for 20", async () => {
+  mocks.signUp.mockResolvedValueOnce({ error: null, needsConfirmation: true });
+  render(<Login />);
+  fireEvent.click(screen.getByRole("button", { name: /Jag är barn/ }));
+  fillIn();
+  fireEvent.change(screen.getByLabelText("Ålder"), { target: { value: "20" } });
+  fireEvent.click(screen.getByRole("button", { name: /^Skapa konto$/ }));
+  await waitFor(() =>
+    expect(mocks.signUp).toHaveBeenCalledWith("child-check@example.com", "child-fixture", "Test", "child", birthYearForAge(20)),
   );
 });
 

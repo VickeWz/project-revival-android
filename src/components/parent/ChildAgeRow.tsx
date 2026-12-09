@@ -13,6 +13,9 @@ import { useMovementFormula } from "@/hooks/useMovementFormula";
 import { missingInDatabase } from "@/lib/daily-screen-time";
 import {
   birthYearForAge,
+  ageChoiceFor,
+  ageLabel,
+  ageText,
   childAgeChoices,
   movementLevel,
   settingsForLevel,
@@ -38,7 +41,7 @@ export function ChildAgeRow({ childId, childName }: { childId: string; childName
 
   const choose = async (next: number) => {
     if (saving !== null || unavailable) return;
-    if (next === age) {
+    if (next === ageChoiceFor(age)) {
       setOpen(false);
       return;
     }
@@ -49,7 +52,7 @@ export function ChildAgeRow({ childId, childName }: { childId: string; childName
       const level = movementLevel(settings);
       const aged = { ...settings, birthYear: birthYearForAge(next) };
       await save(level === "easier" || level === "harder" ? settingsForLevel(aged, level) : aged);
-      toast.success(`${childName} räknas som ${next} år`, {
+      toast.success(`${childName} räknas som ${ageText(next)}`, {
         description: "Gäller steg och pass från nu.",
       });
       setOpen(false);
@@ -66,7 +69,7 @@ export function ChildAgeRow({ childId, childName }: { childId: string; childName
       ? "Kunde inte hämta åldern"
       : age === null
         ? "Inte angiven"
-        : `${age} år`;
+        : ageText(age);
 
   return (
     <li>
@@ -97,19 +100,19 @@ export function ChildAgeRow({ childId, childName }: { childId: string; childName
             <DialogTitle className="font-display">Hur gammal är {childName}?</DialogTitle>
             <DialogDescription>
               Varje ålder från 8 till 18 år har sin egen rörelseformel. Äldre barn behöver fler steg
-              för samma skärmtid.
+              för samma skärmtid. Från 18 år, också 20+, gäller samma som för 18 år.
             </DialogDescription>
           </DialogHeader>
-          <div role="radiogroup" aria-label="Ålder" className="grid grid-cols-5 gap-2">
+          <div role="radiogroup" aria-label="Ålder" className="grid grid-cols-4 gap-2">
             {childAgeChoices().map((choice) => {
-              const selected = choice === age;
+              const selected = choice === ageChoiceFor(age);
               return (
                 <button
                   key={choice}
                   type="button"
                   role="radio"
                   aria-checked={selected}
-                  aria-label={`${choice} år`}
+                  aria-label={ageText(choice)}
                   disabled={saving !== null}
                   onClick={() => void choose(choice)}
                   className={cn(
@@ -120,7 +123,7 @@ export function ChildAgeRow({ childId, childName }: { childId: string; childName
                   {saving === choice ? (
                     <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                   ) : (
-                    choice
+                    ageLabel(choice)
                   )}
                 </button>
               );

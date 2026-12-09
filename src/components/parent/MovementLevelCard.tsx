@@ -5,6 +5,7 @@ import { MovementFormulaCard } from "@/components/parent/MovementFormulaCard";
 import { useMovementFormula } from "@/hooks/useMovementFormula";
 import { missingInDatabase } from "@/lib/daily-screen-time";
 import {
+  ageText,
   describeDailyCap,
   exampleWalkMinutes,
   movementFormula,
@@ -140,7 +141,7 @@ export function MovementLevelCard({ childId, childName }: { childId: string; chi
       <p className="text-[13px] text-muted-foreground">
         {formula.age === null
           ? "Normal följer åldern när den är angiven."
-          : `Normal följer ${owner} ålder, ${formula.age} år, och följer med när ${childName} blir äldre.`}{" "}
+          : `Normal följer ${owner} ålder, ${ageText(formula.age)}, och följer med när ${childName} blir äldre.`}{" "}
         {describeDailyCap(formula)}. Max intjänad tid per dag gäller alltid.
       </p>
       <button

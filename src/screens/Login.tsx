@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Users, User, ArrowLeft, ChevronRight } from "lucide-react";
 import { GameRunLogo } from "@/components/GameRunLogo";
-import { birthYearForAge, childAgeChoices } from "@/lib/movement-formula";
+import { ageText, birthYearForAge, childAgeChoices } from "@/lib/movement-formula";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
 import { signInErrorMessage } from "@/lib/auth-errors";
@@ -307,7 +307,7 @@ export default function Login() {
                   >
                     <option value="" disabled>Välj ålder</option>
                     {childAgeChoices().map((choice) => (
-                      <option key={choice} value={choice}>{choice} år</option>
+                      <option key={choice} value={choice}>{ageText(choice)}</option>
                     ))}
                   </select>
                   <p id="age-hint" className="text-xs text-muted-foreground">

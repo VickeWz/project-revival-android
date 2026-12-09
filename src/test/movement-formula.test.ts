@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_DAILY_STEPS_MAX_MINUTES,
   NO_DAILY_STEPS_CAP,
+  ageChoiceFor,
   ageFromBirthYear,
+  ageLabel,
+  ageText,
   birthYearChoices,
   birthYearForAge,
   childAgeChoices,
@@ -65,13 +68,27 @@ describe("a formula for every age", () => {
     // 23:30 on New Year's Eve in UTC is already the new year in Stockholm.
     expect(ageFromBirthYear(2016, new Date("2026-12-31T23:30:00Z"))).toBe(11);
     expect(birthYearChoices(now)[0]).toBe(2021);
-    expect(birthYearChoices(now)).toHaveLength(15);
+    expect(birthYearChoices(now)).toHaveLength(16);
   });
 
   it("turns the age given at signup into a birth year and back", () => {
-    expect(childAgeChoices()).toEqual([5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
+    expect(childAgeChoices()).toEqual([5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]);
     expect(birthYearForAge(12, now)).toBe(2014);
     for (const age of childAgeChoices()) expect(ageFromBirthYear(birthYearForAge(age, now), now)).toBe(age);
+  });
+
+  it("shows 20 and older as 20+, with the same formula as 18", () => {
+    expect(ageLabel(19)).toBe("19");
+    expect(ageLabel(20)).toBe("20+");
+    expect(ageText(23)).toBe("20+ år");
+    expect(ageChoiceFor(23)).toBe(20);
+    expect(ageChoiceFor(12)).toBe(12);
+    expect(ageChoiceFor(null)).toBeNull();
+    const adult = movementFormula({ birthYear: birthYearForAge(20, now), stepsPerMinute: null, minutesPerKm: null, dailyStepsMaxMinutes: null }, now);
+    const eighteen = movementFormula({ birthYear: birthYearForAge(18, now), stepsPerMinute: null, minutesPerKm: null, dailyStepsMaxMinutes: null }, now);
+    expect(adult.age).toBe(20);
+    expect(adult.stepsPerMinute).toBe(eighteen.stepsPerMinute);
+    expect(adult.minutesPerKm).toBe(eighteen.minutesPerKm);
   });
 
   it("uses the parent's own numbers before the age", () => {

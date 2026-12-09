@@ -10,6 +10,8 @@ import {
   NO_DAILY_STEPS_CAP,
   STEPS_PER_MINUTE_CHOICES,
   ageFromBirthYear,
+  ageText,
+  MAX_CHILD_AGE,
   birthYearChoices,
   describeDailyCap,
   describeExample,
@@ -84,13 +86,13 @@ export function MovementFormulaCard({ childId, childName }: { childId: string; c
           onChange={(event) => {
             const year = event.target.value ? Number(event.target.value) : null;
             const age = ageFromBirthYear(year);
-            void change("birthYear", year, age === null ? "Födelseåret är borttaget" : `${childName} räknas som ${age} år`);
+            void change("birthYear", year, age === null ? "Födelseåret är borttaget" : `${childName} räknas som ${ageText(age)}`);
           }}
           className="h-12 w-full rounded-2xl border border-border bg-muted px-4 text-base text-foreground disabled:opacity-60"
         >
           <option value="">Inte angiven</option>
           {years.map((year) => (
-            <option key={year} value={year}>{ageFromBirthYear(year)} år (född {year})</option>
+            <option key={year} value={year}>{yearLabel(year)}</option>
           ))}
         </select>
         <span className="block text-xs text-muted-foreground">
@@ -191,4 +193,11 @@ function Chips({ label, hint, options, selected, saving, disabled, onChoose }: {
       </div>
     </div>
   );
+}
+
+/** "12 år (född 2014)", and "20+ år" for the 20+ choice. */
+function yearLabel(year: number): string {
+  const age = ageFromBirthYear(year);
+  if (age === null) return String(year);
+  return age === MAX_CHILD_AGE ? ageText(age) : `${age} år (född ${year})`;
 }
