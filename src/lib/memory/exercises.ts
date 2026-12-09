@@ -42,20 +42,15 @@ export function exerciseForDay(day: string): MemoryExercise {
 
 export const stockholmDay = (now = new Date()) => now.toLocaleDateString("sv-SE", { timeZone: "Europe/Stockholm" });
 
-const MAX_START = 6;
-const MAX_DIFFICULTY = 14;
+/** Every play starts with this many things to remember, and gets one more after every right sequence. */
+export const START_ITEMS = 2;
+const MAX_DIFFICULTY = 15;
 
-/**
- * Where a play starts: easy for young children, a step up from 10 and 13 years, and one more step for
- * every four sequences of the child's best ever in this exercise, so it grows with the child.
- */
-export function startDifficulty(age: number | null, best: number): number {
-  const byAge = age === null ? 1 : age <= 9 ? 0 : age <= 12 ? 1 : 2;
-  return Math.min(MAX_START, byAge + Math.floor(Math.max(0, best) / 4));
-}
+/** How hard sequence number `sequence` (1, 2, …) of a play is: 0 for the first, then one step up per sequence. */
+export const difficultyFor = (sequence: number) => Math.min(MAX_DIFFICULTY, Math.max(0, Math.floor(sequence) - 1));
 
-/** How hard sequence number `sequence` (1, 2, …) of a play is. */
-export const difficultyFor = (start: number, sequence: number) => Math.min(MAX_DIFFICULTY, start + Math.max(0, sequence - 1));
+/** How many things there are to remember at a difficulty (before each exercise's own cap). */
+export const itemsFor = (difficulty: number) => START_ITEMS + Math.max(0, Math.min(MAX_DIFFICULTY, Math.floor(difficulty)));
 
 /** Something to remember: a colour, word, picture or arrow. */
 export interface MemoryToken {
@@ -130,52 +125,52 @@ function run(rng: Rng, pool: readonly MemoryToken[], length: number): MemoryToke
   return tokens;
 }
 
-/** One sequence of an exercise at a difficulty (0 = the easiest). */
+/** One sequence of an exercise at a difficulty (0 = the easiest, START_ITEMS things to remember). */
 export function createTrial(exercise: MemoryExercise, difficulty: number, rng: Rng = Math.random): MemoryTrial {
-  const d = Math.max(0, Math.min(MAX_DIFFICULTY, Math.floor(difficulty)));
+  const n = itemsFor(difficulty);
   switch (exercise) {
     case "farger": {
-      const pads = COLORS.slice(0, d < 4 ? 4 : 6);
-      return { type: "order", tokens: run(rng, pads, 3 + d), pads, showMs: 0 };
+      const pads = COLORS.slice(0, n < 7 ? 4 : 6);
+      return { type: "order", tokens: run(rng, pads, n), pads, showMs: 0 };
     }
     case "siffror": {
-      const length = Math.min(12, 3 + d);
+      const length = Math.min(12, n);
       const digits = Array.from({ length }, () => String(int(rng, 0, 9))).join("");
       return { type: "digits", digits, showMs: 1200 + 700 * length };
     }
     case "monster": {
-      const size = d < 3 ? 3 : d < 7 ? 4 : 5;
-      const count = Math.min(3 + d, size * size - 2);
+      const size = n < 6 ? 3 : n < 10 ? 4 : 5;
+      const count = Math.min(n, size * size - 2);
       const cells = sample(rng, Array.from({ length: size * size }, (_, i) => i), count).sort((a, b) => a - b);
       return { type: "grid", size, cells, ordered: false, showMs: 1500 + 450 * count };
     }
     case "ord": {
-      const count = Math.min(3 + d, 10);
+      const count = Math.min(n, 10);
       const tokens = sample(rng, WORDS, count);
       const options = shuffle(rng, [...tokens, ...sample(rng, WORDS, Math.min(count, 16 - count), tokens)]);
       return { type: "pick", tokens, options, showMs: 1500 + 1100 * count };
     }
     case "positioner": {
-      const size = d < 5 ? 3 : 4;
+      const size = n < 8 ? 3 : 4;
       const cells: number[] = [];
-      while (cells.length < 3 + d) {
+      while (cells.length < n) {
         const cell = int(rng, 0, size * size - 1);
         if (cell !== cells[cells.length - 1]) cells.push(cell);
       }
       return { type: "grid", size, cells, ordered: true, showMs: 0 };
     }
     case "objekt": {
-      const count = Math.min(3 + d, 10);
+      const count = Math.min(n, 10);
       const tokens = sample(rng, OBJECTS, count);
       const options = shuffle(rng, [...tokens, ...sample(rng, OBJECTS, Math.min(count, 16 - count), tokens)]);
       return { type: "pick", tokens, options, showMs: 1500 + 1000 * count };
     }
     case "riktningar": {
-      const pads = ARROWS.slice(0, d < 5 ? 4 : 8);
-      return { type: "order", tokens: run(rng, pads, 3 + d), pads, showMs: 0 };
+      const pads = ARROWS.slice(0, n < 8 ? 4 : 8);
+      return { type: "order", tokens: run(rng, pads, n), pads, showMs: 0 };
     }
     case "saknas": {
-      const count = Math.min(4 + d, 12);
+      const count = Math.min(n, 12);
       const tokens = sample(rng, OBJECTS, count);
       const missing = pick(rng, tokens);
       const remaining = shuffle(rng, tokens.filter((token) => token.id !== missing.id));

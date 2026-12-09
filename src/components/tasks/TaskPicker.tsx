@@ -3,6 +3,7 @@ import { BookOpen, BrainCircuit, Calculator, ChevronRight, Languages, Lightbulb,
 import { cn } from "@/lib/utils";
 import { LEVELS, SCHOOL_SUBJECTS, SUBJECTS, type Level, type Subject } from "@/lib/tasks/questions";
 import { BOOSTED_MINUTES_PER_CORRECT, MINUTES_PER_CORRECT, TASK_ROUND_SIZE, type TaskProgress } from "@/lib/tasks/rewards";
+import { MEMORY_EASY_ATTEMPTS, MEMORY_EASY_MINUTES, MEMORY_RECORD_MINUTES } from "@/lib/memory/rewards";
 
 const ICONS: Record<Subject, ComponentType<{ className?: string }>> = {
   matte: Calculator,
@@ -63,16 +64,18 @@ export function TaskPicker({ level, onLevelChange, progress, boosted = [], locke
   onStart: (subject: Subject) => void;
   /** Frågesport's level: the parent's locked level, else the one for the child's age. */
   quizLevel: Level;
-  /** Today's memory exercise, today's record (sequences in a row) and minutes from it. */
-  memory: { title: string; record: number; minutes: number };
+  /** Today's memory exercise, today's record (sequences in a row), minutes from it and attempts started. */
+  memory: { title: string; record: number; minutes: number; plays?: number };
   onStartMemory: () => void;
 }) {
   const answers = progress?.answers ?? 0;
   const shownLevel = lockedLevel ?? level;
   const quizLevelText = `${LEVELS[quizLevel].title} · ${lockedLevel !== null ? "vald av din förälder" : "efter din ålder"}`;
-  const memoryText = memory.record > 0
-    ? `${memory.title} · rekord idag ${memory.record} i rad`
-    : `Dagens övning: ${memory.title}`;
+  const memoryText = (memory.plays ?? 0) < MEMORY_EASY_ATTEMPTS
+    ? `${memory.title} · ${MEMORY_EASY_MINUTES} min per rätt sekvens`
+    : memory.record > 0
+      ? `${memory.title} · slå rekordet ${memory.record} i rad för ${MEMORY_RECORD_MINUTES} min per sekvens`
+      : `Dagens övning: ${memory.title}`;
   return (
     <div className="space-y-8">
       <section className="rounded-3xl border border-reward/30 bg-reward/10 p-5">

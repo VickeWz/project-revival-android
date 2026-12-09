@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
-  createTrial, difficultyFor, EXERCISE_INFO, exerciseForDay, MEMORY_EXERCISES, showDuration, startDifficulty,
+  createTrial, difficultyFor, EXERCISE_INFO, exerciseForDay, itemsFor, MEMORY_EXERCISES, showDuration, START_ITEMS,
   type MemoryTrial,
 } from "@/lib/memory/exercises";
-import { isBonusSequence, memoryMinutes } from "@/lib/memory/rewards";
+import { isEasyAttempt, memoryPlayMinutes, memoryRules, memorySequenceMinutes } from "@/lib/memory/rewards";
 
 function seeded(seed: number) {
   let value = seed;
@@ -83,10 +83,12 @@ describe("createTrial", () => {
     }
   });
 
-  it("starts with three to remember and gets longer with every step", () => {
-    expect(lengthOf(createTrial("farger", 0, seeded(1)))).toBe(3);
+  it("starts with two to remember in every exercise and gets longer with every step", () => {
+    expect(START_ITEMS).toBe(2);
     for (const exercise of MEMORY_EXERCISES) {
       const easy = lengthOf(createTrial(exercise, 0, seeded(2)));
+      expect(easy, exercise).toBe(2);
+      expect(lengthOf(createTrial(exercise, 1, seeded(2))), exercise).toBe(3);
       const hard = lengthOf(createTrial(exercise, 6, seeded(2)));
       expect(hard, exercise).toBeGreaterThan(easy);
     }
@@ -94,38 +96,41 @@ describe("createTrial", () => {
 });
 
 describe("difficulty", () => {
-  it("starts easier for younger children and higher after good results", () => {
-    expect(startDifficulty(8, 0)).toBe(0);
-    expect(startDifficulty(11, 0)).toBe(1);
-    expect(startDifficulty(15, 0)).toBe(2);
-    expect(startDifficulty(null, 0)).toBe(1);
-    expect(startDifficulty(8, 8)).toBe(2);
-    expect(startDifficulty(15, 100)).toBe(6);
-  });
-
-  it("goes up one step per sequence in a play", () => {
-    expect(difficultyFor(1, 1)).toBe(1);
-    expect(difficultyFor(1, 4)).toBe(4);
-    expect(difficultyFor(5, 30)).toBe(14);
+  it("is the same easy start for everyone, then one step up per sequence in a play", () => {
+    expect(difficultyFor(1)).toBe(0);
+    expect(difficultyFor(2)).toBe(1);
+    expect(difficultyFor(4)).toBe(3);
+    expect(difficultyFor(40)).toBe(15);
+    expect(itemsFor(difficultyFor(1))).toBe(2);
+    expect(itemsFor(difficultyFor(5))).toBe(6);
   });
 });
 
-describe("memoryMinutes", () => {
-  it("gives a minute per sequence and three more every fifth in a row", () => {
-    expect(memoryMinutes(0, 1)).toBe(1);
-    expect(memoryMinutes(0, 4)).toBe(4);
-    expect(memoryMinutes(0, 5)).toBe(8);
-    expect(memoryMinutes(0, 7)).toBe(10);
-    expect(memoryMinutes(0, 10)).toBe(16);
-    expect(isBonusSequence(5)).toBe(true);
-    expect(isBonusSequence(6)).toBe(false);
+describe("memoryPlayMinutes", () => {
+  it("gives 1 minute per right sequence in the day's first three attempts, whatever the record", () => {
+    for (const attempt of [1, 2, 3]) {
+      expect(isEasyAttempt(attempt)).toBe(true);
+      expect(memoryPlayMinutes(attempt, 0, 0)).toBe(0);
+      expect(memoryPlayMinutes(attempt, 0, 1)).toBe(1);
+      expect(memoryPlayMinutes(attempt, 9, 5)).toBe(5);
+      expect(memorySequenceMinutes(attempt, 9, 5)).toBe(1);
+    }
   });
 
-  it("gives minutes only above today's record", () => {
-    expect(memoryMinutes(7, 7)).toBe(0);
-    expect(memoryMinutes(7, 5)).toBe(0);
-    expect(memoryMinutes(7, 8)).toBe(1);
-    expect(memoryMinutes(7, 10)).toBe(6);
-    expect(memoryMinutes(4, 5)).toBe(4);
+  it("from the fourth attempt gives 3 minutes per sequence over today's record, and nothing up to it", () => {
+    expect(isEasyAttempt(4)).toBe(false);
+    expect(memoryPlayMinutes(4, 7, 5)).toBe(0);
+    expect(memoryPlayMinutes(4, 7, 7)).toBe(0);
+    expect(memoryPlayMinutes(4, 7, 8)).toBe(3);
+    expect(memoryPlayMinutes(9, 7, 10)).toBe(9);
+    expect(memoryPlayMinutes(4, 0, 2)).toBe(6);
+    expect(memorySequenceMinutes(4, 7, 7)).toBe(0);
+    expect(memorySequenceMinutes(4, 7, 8)).toBe(3);
+  });
+
+  it("says what an attempt gives", () => {
+    expect(memoryRules(2, 4)).toBe("Försök 2 av 3 idag: 1 min per rätt sekvens.");
+    expect(memoryRules(4, 6)).toBe("Slå dagens rekord på 6 i rad: 3 min för varje sekvens över rekordet.");
+    expect(memoryRules(4, 0)).toBe("Klara en sekvens för att sätta dagens rekord: 3 min per sekvens.");
   });
 });

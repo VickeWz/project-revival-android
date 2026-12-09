@@ -12,8 +12,8 @@ import {
   type MemoryExercise, type MemoryToken, type MemoryTrial,
 } from "@/lib/memory/exercises";
 import {
-  isBonusSequence, MEMORY_BONUS_EVERY, MEMORY_BONUS_MINUTES, memoryMinutes, MemoryNotReadyError, saveMemoryRound,
-  type MemorySaveResult,
+  isEasyAttempt, MEMORY_EASY_ATTEMPTS, MEMORY_RECORD_MINUTES, memoryPlayMinutes, memoryRules, memorySequenceMinutes,
+  MemoryNotReadyError, saveMemoryRound, type MemorySaveResult,
 } from "@/lib/memory/rewards";
 import type { Rng } from "@/lib/tasks/questions";
 
@@ -59,16 +59,19 @@ const sameSet = (a: readonly string[], b: readonly string[]) => a.length === b.l
 /**
  * One visit to Minnesträning in focus mode: the day's exercise, played as runs of sequences that get
  * harder after every right answer and end at the first mistake. Every right sequence is saved at once
- * (save_memory_round), so closing the app keeps the minutes; only sequences above today's record give
- * minutes (memoryMinutes).
+ * (save_memory_round), so closing the app keeps the minutes. Every play starts with two things to
+ * remember. The day's first three attempts give minutes for every right sequence, later attempts only
+ * for sequences above today's record (memoryPlayMinutes).
  */
-export function MemorySession({ exercise, start, recordBefore, onExit, onSaved, rng = Math.random }: {
+export function MemorySession({ exercise, recordBefore, attemptsBefore, onExit, onAttempt, onSaved, rng = Math.random }: {
   exercise: MemoryExercise;
-  /** Difficulty of the first sequence (startDifficulty: age and the child's best). */
-  start: number;
   /** The most sequences in one play today before this visit. */
   recordBefore: number;
+  /** Attempts started today before this visit. */
+  attemptsBefore: number;
   onExit: () => void;
+  /** An attempt started (it counts towards today's three, also if the first sequence goes wrong). */
+  onAttempt?: () => void;
   onSaved: (result: MemorySaveResult) => void;
   rng?: Rng;
 }) {
@@ -84,50 +87,64 @@ export function MemorySession({ exercise, start, recordBefore, onExit, onSaved, 
   const [tapped, setTapped] = useState<string | null>(null);
   const [record, setRecord] = useState(recordBefore);
   const [playRecord, setPlayRecord] = useState(recordBefore);
+  const [attempts, setAttempts] = useState(attemptsBefore);
+  const [attempt, setAttempt] = useState(attemptsBefore + 1);
   const [saved, setSaved] = useState<MemorySaveResult | null>(null);
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const playRef = useRef<{ id: string; startedAt: Date } | null>(null);
   const saving = useRef<Promise<void>>(Promise.resolve());
 
   const nextTrial = useCallback((sequence: number) => {
-    setTrial(createTrial(exercise, difficultyFor(start, sequence), rng));
+    setTrial(createTrial(exercise, difficultyFor(sequence), rng));
     setEntered([]);
     setTyped("");
     setChosen([]);
     setStep(null);
     setVisible(false);
     setPhase("show");
-  }, [exercise, start, rng]);
-
-  const begin = () => {
-    playRef.current = { id: crypto.randomUUID(), startedAt: new Date() };
-    setPlayRecord(Math.max(record, saved?.record ?? 0));
-    setSequences(0);
-    setSaved(null);
-    setSaveState("idle");
-    nextTrial(1);
-  };
+  }, [exercise, rng]);
 
   // Saves run one after another, each with the count the play had reached; the database keeps the
   // highest, so a late or repeated save changes nothing.
+  // A save with 0 registers the attempt when it starts; it runs quietly, since the first right
+  // sequence registers it too if this one fails.
   const save = useCallback((count: number) => {
     const play = playRef.current;
-    if (!play || count <= 0) return;
-    setSaveState("saving");
+    if (!play || count < 0) return;
+    const quiet = count === 0;
+    if (!quiet) setSaveState("saving");
     saving.current = saving.current.then(async () => {
       try {
         const result = await saveMemoryRound({ id: play.id, exercise, sequences: count, startedAt: play.startedAt });
         if (playRef.current?.id !== play.id) return;
         setSaved(result);
         setRecord((value) => Math.max(value, result.record));
-        setSaveState("idle");
+        const { attempt: serverAttempt, recordBefore: serverRecord, plays } = result;
+        if (typeof serverAttempt === "number") setAttempt(serverAttempt);
+        if (typeof serverRecord === "number") setPlayRecord(serverRecord);
+        if (typeof plays === "number") setAttempts((value) => Math.max(value, plays));
+        if (!quiet) setSaveState("idle");
         onSaved(result);
       } catch (error) {
-        if (playRef.current?.id !== play.id) return;
+        if (playRef.current?.id !== play.id || quiet) return;
         setSaveState(error instanceof MemoryNotReadyError ? "unavailable" : "error");
       }
     });
   }, [exercise, onSaved]);
+
+  const begin = () => {
+    const next = attempts + 1;
+    playRef.current = { id: crypto.randomUUID(), startedAt: new Date() };
+    setAttempts(next);
+    setAttempt(next);
+    setPlayRecord(Math.max(record, saved?.record ?? 0));
+    setSequences(0);
+    setSaved(null);
+    setSaveState("idle");
+    onAttempt?.();
+    save(0);
+    nextTrial(1);
+  };
 
   // Showing a sequence: one token or square at a time, or everything at once.
   useEffect(() => {
@@ -220,8 +237,10 @@ export function MemorySession({ exercise, start, recordBefore, onExit, onSaved, 
     if (token.id === trial.missing.id) succeed(); else fail();
   };
 
-  const earned = saved?.earnedMinutes ?? memoryMinutes(playRecord, sequences);
-  const rules = `1 min per rätt sekvens och ${MEMORY_BONUS_MINUTES} extra var ${MEMORY_BONUS_EVERY}:e i rad.`;
+  const estimate = memoryPlayMinutes(attempt, playRecord, sequences);
+  const earned = saved && saved.sequences === sequences ? saved.earnedMinutes : estimate;
+  // What the next attempt gives, with the record as it stands after this one.
+  const nextRules = memoryRules(attempts + 1, record);
 
   if (phase === "intro") {
     return (
@@ -237,12 +256,11 @@ export function MemorySession({ exercise, start, recordBefore, onExit, onSaved, 
             <p className="mt-5 text-sm font-semibold text-muted-foreground">Dagens minnesövning</p>
             <h1 className="mt-1 font-display text-3xl font-bold">{info.title}</h1>
             <p className="mt-3 max-w-sm text-base text-foreground">{info.instruction}</p>
-            <p className="mt-6 text-sm text-muted-foreground">{rules}</p>
-            {record > 0 && (
-              <p className="mt-2 text-sm font-semibold text-foreground">
-                Dagens rekord: {record} i rad. Klara fler för att få mer tid.
-              </p>
-            )}
+            <p className="mt-6 text-sm font-semibold text-foreground">{nextRules}</p>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Du börjar med 2 saker att komma ihåg och får en till för varje rätt sekvens.
+            </p>
+            {record > 0 && <p className="mt-2 text-sm text-muted-foreground">Dagens rekord: {record} i rad.</p>}
           </div>
           <Button className="h-14 w-full text-base" onClick={begin}>Starta</Button>
         </div>
@@ -253,14 +271,12 @@ export function MemorySession({ exercise, start, recordBefore, onExit, onSaved, 
   if (phase === "over") {
     const retry = { label: "Försök igen", onClick: begin };
     const done = { label: "Klar", onClick: onExit };
-    const counted = memoryMinutes(playRecord, sequences) > 0;
-    const note = sequences > 0 && !counted
-      ? `Dagens rekord är ${playRecord} i rad. Klara fler än ${playRecord} för att få mer tid.`
-      : rules;
-    if (sequences > 0 && saved && saveState === "idle") {
+    const newRecord = !isEasyAttempt(attempt) && sequences > playRecord;
+    const note = `Nästa försök: ${nextRules}`;
+    if (sequences > 0 && saved && saved.sequences === sequences && saveState === "idle") {
       return (
         <RewardScreen
-          title={sequences >= MEMORY_BONUS_EVERY ? "Starkt minne!" : "Bra jobbat!"}
+          title={newRecord ? "Nytt rekord!" : sequences >= 5 ? "Starkt minne!" : "Bra jobbat!"}
           minutes={saved.earnedMinutes}
           details={`${sequences} i rad · ${info.title}`}
           note={note}
@@ -303,7 +319,8 @@ export function MemorySession({ exercise, start, recordBefore, onExit, onSaved, 
   if (!trial) return null;
   const showing = phase === "show";
   const current = phase === "right" ? sequences : sequences + 1;
-  const gained = memoryMinutes(playRecord, sequences) - memoryMinutes(playRecord, sequences - 1);
+  const gained = memorySequenceMinutes(attempt, playRecord, sequences);
+  const easy = isEasyAttempt(attempt);
   const status = phase === "right"
     ? `Rätt!${gained > 0 ? ` +${gained} min` : ""}`
     : showing ? "Titta noga…" : "Din tur!";
@@ -322,7 +339,9 @@ export function MemorySession({ exercise, start, recordBefore, onExit, onSaved, 
         <div className="mt-4 text-center">
           <p className="text-sm font-semibold text-muted-foreground">
             Sekvens {current}
-            {isBonusSequence(current) && current > playRecord && ` · ${MEMORY_BONUS_MINUTES} extra minuter`}
+            {easy
+              ? ` · försök ${attempt} av ${MEMORY_EASY_ATTEMPTS}`
+              : current > playRecord ? ` · nytt rekord, ${MEMORY_RECORD_MINUTES} min` : ` · rekord ${playRecord}`}
           </p>
           <p role="status" aria-live="polite" className={cn("mt-1 font-display text-2xl font-bold", phase === "right" && "text-reward")}>{status}</p>
         </div>

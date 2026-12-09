@@ -28,7 +28,7 @@ import { usePinnedChallenges } from "@/lib/pinned-challenges";
 import { TaskPicker } from "@/components/tasks/TaskPicker";
 import { TaskSession } from "@/components/tasks/TaskSession";
 import { MemorySession } from "@/components/memory/MemorySession";
-import { EXERCISE_INFO, exerciseForDay, startDifficulty, stockholmDay } from "@/lib/memory/exercises";
+import { EXERCISE_INFO, exerciseForDay, stockholmDay } from "@/lib/memory/exercises";
 import { loadMemoryStatus, type MemoryStatus } from "@/lib/memory/rewards";
 import { loadTaskProgressToday, loadTaskSettings, minutesPerCorrect, type TaskProgress } from "@/lib/tasks/rewards";
 import { levelForAge, type Level, type Subject } from "@/lib/tasks/questions";
@@ -470,12 +470,19 @@ export default function Pass() {
       <MemorySession
         key={memoryDay}
         exercise={todayExercise}
-        start={startDifficulty(formula.age, memoryStatus?.best[todayExercise] ?? 0)}
         recordBefore={memoryStatus?.record ?? 0}
+        attemptsBefore={memoryStatus?.plays ?? 0}
         onExit={() => { setMemoryOpen(false); setTaskSettingsVersion((version) => version + 1); }}
+        onAttempt={() => setMemoryStatus((status) => ({
+          record: status?.record ?? 0,
+          todayMinutes: status?.todayMinutes ?? 0,
+          plays: (status?.plays ?? 0) + 1,
+          best: status?.best ?? {},
+        }))}
         onSaved={(saved) => setMemoryStatus((status) => ({
           record: saved.record,
           todayMinutes: saved.todayMinutes,
+          plays: Math.max(status?.plays ?? 0, saved.plays ?? 0),
           best: { ...(status?.best ?? {}), [todayExercise]: Math.max(status?.best[todayExercise] ?? 0, saved.sequences) },
         }))}
       />
@@ -754,7 +761,7 @@ export default function Pass() {
             boosted={boostedSubjects}
             onStart={setTaskSubject}
             quizLevel={quizLevel}
-            memory={{ title: EXERCISE_INFO[todayExercise].title, record: memoryStatus?.record ?? 0, minutes: memoryStatus?.todayMinutes ?? 0 }}
+            memory={{ title: EXERCISE_INFO[todayExercise].title, record: memoryStatus?.record ?? 0, minutes: memoryStatus?.todayMinutes ?? 0, plays: memoryStatus?.plays ?? 0 }}
             onStartMemory={() => setMemoryOpen(true)}
           />
         </TabsContent>
