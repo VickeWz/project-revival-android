@@ -20,7 +20,7 @@ När barnet startar ett pass visas det på låsskärmen och i Dynamic Island som
 - skärmtiden nu och ungefär hur mycket det blir efter passet,
 - knappen **Avsluta pass**.
 
-**Avsluta pass** öppnar GameRun (efter Face ID eller kod), som avslutar och sparar passet som vanligt. Därefter visar låsskärmen resultatet i 15 minuter. Ett pass som aldrig sparas, till exempel när appen stängs, tas bort direkt.
+**Avsluta pass** öppnar GameRun (efter Face ID eller kod), som avslutar och sparar passet som vanligt. Därefter visar låsskärmen resultatet i 15 minuter. Stängs GameRun under passet ligger passet kvar på låsskärmen med tiden som räknas, eftersom bara **Avsluta pass** avslutar det. När appen har varit stängd i 10 minuter står det att barnet ska öppna GameRun för att räkna med de senaste stegen. iPhone mäter inte medan appen är tvångsstängd. När GameRun öppnas tar appen över samma aktivitet. Ett pass som inte längre pågår tas bort när appen startar.
 
 Telefonen räknar minuterna själv från sina egna steg och GPS:en, med barnets formel. Därför hänger låsskärmen med också när GameRun ligger i bakgrunden. Det slutliga antalet minuter räknas fortfarande av databasen när passet sparas.
 

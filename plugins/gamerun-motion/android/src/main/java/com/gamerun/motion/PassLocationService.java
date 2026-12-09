@@ -8,6 +8,10 @@ import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
@@ -21,9 +25,11 @@ import android.os.Looper;
  * foreground service with a notification ("Pass pågår"). Android gives an app in the background
  * only a few locations an hour, so without this a pass would measure almost nothing. It only adds
  * up the distance (PassGps); no route or position is saved or sent. While the app shows the pass on
- * the lock screen (PassLive), that is this service's notification.
+ * the lock screen (PassLive), that is this service's notification. It also reads the step counter, so
+ * the lock screen's steps and minutes keep going when GameRun is closed during the pass (PassSteps
+ * keeps the same first reading as the plugin, and PassLive keeps the higher count).
  */
-public class PassLocationService extends Service implements LocationListener {
+public class PassLocationService extends Service implements LocationListener, SensorEventListener {
     private static final String CHANNEL = "gamerun.pass.gps";
     private static volatile boolean running;
 
@@ -34,6 +40,8 @@ public class PassLocationService extends Service implements LocationListener {
     private static final int NOTIFICATION_ID = PassLive.NOTIFICATION_ID;
     private LocationManager locations;
     private boolean listening;
+    private SensorManager sensors;
+    private boolean counting;
 
     @Override
     public IBinder onBind(Intent intent) {
@@ -59,9 +67,34 @@ public class PassLocationService extends Service implements LocationListener {
             return START_NOT_STICKY;
         }
         listen();
+        countSteps();
         running = listening;
         return START_NOT_STICKY;
     }
+
+    /** Without the "Physical activity" permission Android sends nothing, and the app's count is used. */
+    private void countSteps() {
+        if (counting) return;
+        sensors = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
+        Sensor counter = sensors == null ? null : sensors.getDefaultSensor(Sensor.TYPE_STEP_COUNTER);
+        if (counter == null) return;
+        try {
+            counting = sensors.registerListener(this, counter, SensorManager.SENSOR_DELAY_NORMAL);
+        } catch (RuntimeException e) {
+            counting = false;
+        }
+    }
+
+    @Override
+    public void onSensorChanged(SensorEvent event) {
+        if (event == null || event.values.length == 0 || event.sensor.getType() != Sensor.TYPE_STEP_COUNTER) return;
+        String id = PassGps.session();
+        if (id == null || !PassLive.active(id)) return;
+        PassLive.sensorSteps(this, id, PassSteps.since(this, id, (long) event.values[0]));
+    }
+
+    @Override
+    public void onAccuracyChanged(Sensor sensor, int accuracy) {}
 
     private void listen() {
         if (listening) return;
@@ -132,6 +165,8 @@ public class PassLocationService extends Service implements LocationListener {
     public void onDestroy() {
         if (listening && locations != null) locations.removeUpdates(this);
         listening = false;
+        if (counting && sensors != null) sensors.unregisterListener(this);
+        counting = false;
         running = false;
         // The GPS stops when the pass ends, before it is saved: the lock screen pass stays until then.
         stopForeground(PassLive.active() ? STOP_FOREGROUND_DETACH : STOP_FOREGROUND_REMOVE);

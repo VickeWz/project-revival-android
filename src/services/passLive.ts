@@ -23,6 +23,7 @@ export type PassLiveStatus = "shown" | "off" | "unavailable";
 
 interface PassLivePlugin {
   startLive(options: PassLiveStart): Promise<{ status: PassLiveStatus }>;
+  keepLive(options: { sessionId?: string }): Promise<void>;
   updateLive(options: { sessionId: string; steps?: number; fastSteps?: number; balance?: number }): Promise<void>;
   endLive(options: { sessionId: string; minutes?: number; balance?: number }): Promise<void>;
   addListener(event: "passEndRequested", callback: (data: { sessionId?: string }) => void): Promise<PluginListenerHandle>;
@@ -71,6 +72,20 @@ export async function updatePassLive(
     });
   } catch {
     // Older app build: the lock screen keeps the phone's own numbers.
+  }
+}
+
+/**
+ * Keeps only the running pass (or none) on the lock screen. The phone leaves a pass there when GameRun
+ * is closed, since only "Avsluta pass" ends it; GameRun calls this when it starts, so a pass that is
+ * no longer running does not stay behind. Never throws.
+ */
+export async function keepPassLive(sessionId: string | null): Promise<void> {
+  if (!native()) return;
+  try {
+    await plugin.keepLive(sessionId ? { sessionId } : {});
+  } catch {
+    // Older app build: it ended every pass on the lock screen when it started.
   }
 }
 

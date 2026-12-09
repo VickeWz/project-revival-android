@@ -40,6 +40,14 @@ final class PassLive {
     private PassLive() {}
 
     static synchronized void start(Context context, String id, long started, int startBalance, int spm, int mpk) {
+        // The pass screen opened again for the pass already shown (GameRun was closed): keep its numbers.
+        if (id.equals(sessionId)) {
+            if (startBalance >= 0) balance = startBalance;
+            stepsPerMinute = Math.max(1, spm);
+            minutesPerKm = Math.max(0, mpk);
+            post(context, true);
+            return;
+        }
         sessionId = id;
         startedAt = started;
         balance = startBalance;

@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
   pathname: "/child",
   endRequested: undefined as undefined | ((id: string | undefined) => void),
+  keep: vi.fn(),
 }));
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ profile: { id: "child-1", role: "child" } }) }));
 vi.mock("@/lib/router-compat", () => ({
@@ -12,6 +13,7 @@ vi.mock("@/lib/router-compat", () => ({
   useLocation: () => ({ pathname: mocks.pathname, search: "" }),
 }));
 vi.mock("@/services/passLive", () => ({
+  keepPassLive: mocks.keep,
   onPassEndRequested: (callback: (id: string | undefined) => void) => {
     mocks.endRequested = callback;
     return () => {
@@ -32,6 +34,19 @@ beforeEach(() => {
   mocks.pathname = "/child";
 });
 afterEach(cleanup);
+
+describe("the lock screen when GameRun starts", () => {
+  it("keeps the running pass there", () => {
+    saveActivePass("child-1", { id: ID, startedAt: Date.now() - 60_000 });
+    render(<PassEndBridge />);
+    expect(mocks.keep).toHaveBeenCalledWith(ID);
+  });
+
+  it("removes a pass that no longer runs", () => {
+    render(<PassEndBridge />);
+    expect(mocks.keep).toHaveBeenCalledWith(null);
+  });
+});
 
 describe("the running pass on the phone", () => {
   it("is saved per account and read back", () => {

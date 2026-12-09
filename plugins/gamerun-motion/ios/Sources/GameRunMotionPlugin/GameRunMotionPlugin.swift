@@ -14,6 +14,7 @@ public class GameRunMotionPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManager
         CAPPluginMethod(name: "distance", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "stopDistance", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "startLive", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "keepLive", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "updateLive", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "endLive", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "startUnlockLive", returnType: CAPPluginReturnPromise),
@@ -40,9 +41,10 @@ public class GameRunMotionPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManager
         // "Avsluta pass" on the lock screen opens gamerun://pass/avsluta?id=…
         NotificationCenter.default.addObserver(self, selector: #selector(openedURL(_:)), name: .capacitorOpenURL, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(wentToBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
-        // A pass left on the lock screen by an app that was closed during the pass, and unlocks whose time is up.
+        // A pass stays on the lock screen when GameRun is closed during it (the app ends strays with
+        // keepLive once it knows which pass runs); only very old ones and unlocks whose time is up go now.
         DispatchQueue.main.async {
-            PassLiveController.endAll(except: nil)
+            PassLiveController.endOld()
             UnlockLiveController.endExpired()
         }
     }
@@ -78,6 +80,16 @@ public class GameRunMotionPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManager
             )
             if status == "shown", id == self.distanceSession { self.live.moved(id: id, meters: self.gps.meters) }
             call.resolve(["status": status])
+        }
+    }
+
+    /// Keeps only the pass that is running (sessionId, or none) on the lock screen.
+    @objc func keepLive(_ call: CAPPluginCall) {
+        let id = call.getString("sessionId")
+        DispatchQueue.main.async {
+            if let shown = self.live.sessionId, shown != id { self.live.cancel(id: shown) }
+            PassLiveController.endAll(except: id)
+            call.resolve()
         }
     }
 

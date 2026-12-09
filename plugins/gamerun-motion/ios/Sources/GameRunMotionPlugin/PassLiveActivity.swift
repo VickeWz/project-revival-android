@@ -28,11 +28,17 @@ enum PassLiveMath {
 }
 
 /// The running pass as a Live Activity (iOS 16.2+): the phone updates it from its own steps and GPS,
-/// at most every few seconds, also while GameRun is in the background during a pass. Used on the
-/// main thread only.
+/// at most every few seconds, also while GameRun is in the background during a pass. It stays on the
+/// lock screen when GameRun is closed (only "Avsluta pass" ends a pass); a GameRun that starts again
+/// takes over the one for the same pass instead of starting a new one. Every update says it is stale
+/// after `staleAfter`, and the controller renews it every `keepAlive` while GameRun runs, so the lock
+/// screen shows "Öppna GameRun …" only when GameRun has been closed for a while and the numbers stand
+/// still. Used on the main thread only.
 final class PassLiveController {
     static let extensionName = "GameRunPassWidget.appex"
     private static let minInterval: TimeInterval = 3
+    private static let staleAfter: TimeInterval = 10 * 60
+    private static let keepAlive: TimeInterval = 4 * 60
 
     private(set) var sessionId: String?
     private var startedAt = Date()
@@ -47,6 +53,7 @@ final class PassLiveController {
     private var lastState: [Double] = []
     private var pending: DispatchWorkItem?
     private var activity: AnyObject?
+    private var renew: Timer?
 
     /// The extension that draws the pass on the lock screen is part of the app.
     static var extensionInstalled: Bool {
@@ -56,6 +63,14 @@ final class PassLiveController {
 
     /// "shown", "off" (Live Activities are turned off for GameRun) or "unavailable".
     func start(id: String, startedAt: Date, balance: Int, stepsPerMinute: Int, minutesPerKm: Int) -> String {
+        // The pass screen opened again for the pass already shown: keep it and its numbers.
+        if id == sessionId, activity != nil {
+            if balance >= 0 { self.balance = balance }
+            self.stepsPerMinute = max(1, stepsPerMinute)
+            self.minutesPerKm = max(0, minutesPerKm)
+            post()
+            return "shown"
+        }
         cancel(id: nil)
         sessionId = id
         self.startedAt = startedAt
@@ -71,15 +86,31 @@ final class PassLiveController {
         if #available(iOS 16.2, *) {
             guard PassLiveController.extensionInstalled else { return "unavailable" }
             guard ActivityAuthorizationInfo().areActivitiesEnabled else { return "off" }
+            // GameRun was closed during this pass: the lock screen still has it, so go on with it.
+            if let shown = Activity<GameRunPassAttributes>.activities.first(where: {
+                $0.attributes.sessionId == id && $0.activityState == .active
+            }) {
+                PassLiveController.endAll(except: id)
+                let last = shown.content.state
+                sensorSteps = max(0, last.steps)
+                meters = last.meters
+                if self.balance < 0 { self.balance = last.balance }
+                activity = shown
+                lastPosted = .distantPast
+                post()
+                startRenewing()
+                return "shown"
+            }
             PassLiveController.endAll(except: nil)
             do {
                 let created = try Activity<GameRunPassAttributes>.request(
                     attributes: GameRunPassAttributes(sessionId: id, startedAt: startedAt),
-                    content: ActivityContent(state: state().content, staleDate: nil),
+                    content: ActivityContent(state: state().content, staleDate: Date().addingTimeInterval(PassLiveController.staleAfter)),
                     pushType: nil
                 )
                 activity = created
                 lastPosted = Date()
+                startRenewing()
                 return "shown"
             } catch {
                 return "unavailable"
@@ -114,6 +145,7 @@ final class PassLiveController {
     func saved(id: String, minutes: Int, balance: Int) {
         guard id == sessionId else { return }
         pending?.cancel()
+        stopRenewing()
         let steps = max(sensorSteps, appSteps)
         let result = PassLiveState(minutes: minutes, steps: steps, meters: meters, balance: balance, saved: true)
         sessionId = nil
@@ -130,6 +162,7 @@ final class PassLiveController {
     func cancel(id: String?) {
         if let id = id, id != sessionId { return }
         pending?.cancel()
+        stopRenewing()
         sessionId = nil
         #if canImport(ActivityKit)
         if #available(iOS 16.2, *), let activity = activity as? Activity<GameRunPassAttributes> {
@@ -139,7 +172,7 @@ final class PassLiveController {
         activity = nil
     }
 
-    /// Ends passes left on the lock screen by an app that was closed during a pass.
+    /// Ends passes on the lock screen other than `id` (the pass that is running, if any).
     static func endAll(except id: String?) {
         #if canImport(ActivityKit)
         if #available(iOS 16.2, *) {
@@ -148,6 +181,34 @@ final class PassLiveController {
             }
         }
         #endif
+    }
+
+    /// Passes iOS still shows that started more than a day ago: GameRun no longer continues those.
+    static func endOld(now: Date = Date()) {
+        #if canImport(ActivityKit)
+        if #available(iOS 16.2, *) {
+            for activity in Activity<GameRunPassAttributes>.activities where now.timeIntervalSince(activity.attributes.startedAt) > 24 * 60 * 60 {
+                Task { await activity.end(nil, dismissalPolicy: .immediate) }
+            }
+        }
+        #endif
+    }
+
+    /// Renews the stale date while GameRun runs, also when nothing changes (standing still).
+    private func startRenewing() {
+        stopRenewing()
+        let timer = Timer(timeInterval: PassLiveController.keepAlive, repeats: true) { [weak self] _ in
+            guard let self = self else { return }
+            self.lastState = []
+            self.post()
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        renew = timer
+    }
+
+    private func stopRenewing() {
+        renew?.invalidate()
+        renew = nil
     }
 
     private func state() -> PassLiveState {
@@ -177,7 +238,7 @@ final class PassLiveController {
         lastPosted = Date()
         #if canImport(ActivityKit)
         if #available(iOS 16.2, *), let activity = activity as? Activity<GameRunPassAttributes> {
-            Task { await activity.update(ActivityContent(state: next.content, staleDate: nil)) }
+            Task { await activity.update(ActivityContent(state: next.content, staleDate: Date().addingTimeInterval(PassLiveController.staleAfter))) }
         }
         #endif
     }

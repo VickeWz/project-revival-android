@@ -79,6 +79,11 @@ final class PassGps {
         return sessionId != null;
     }
 
+    /** The pass the GPS measures now, or null. */
+    static synchronized String session() {
+        return failed ? null : sessionId;
+    }
+
     static synchronized boolean running(String id) {
         return id != null && id.equals(sessionId) && !failed;
     }

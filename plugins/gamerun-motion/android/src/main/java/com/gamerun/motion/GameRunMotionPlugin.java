@@ -4,7 +4,6 @@ import android.Manifest;
 import android.app.NotificationManager;
 import android.content.Context;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
@@ -12,7 +11,6 @@ import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
 import android.location.LocationManager;
 import android.os.Build;
-import android.provider.Settings;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
@@ -48,7 +46,6 @@ import com.getcapacitor.annotation.PermissionCallback;
 public class GameRunMotionPlugin extends Plugin implements SensorEventListener {
     static final String ACTIVITY = "activity";
     static final String LOCATION = "location";
-    private static final String PREFS = "gamerun.motion";
 
     private SensorManager sensors;
     private String sessionId;
@@ -116,7 +113,7 @@ public class GameRunMotionPlugin extends Plugin implements SensorEventListener {
         if (listening && (id == null || id.equals(sessionId))) {
             sensors.unregisterListener(this);
             listening = false;
-            if (sessionId != null) prefs().edit().remove(sessionId).apply();
+            if (sessionId != null) PassSteps.forget(getContext(), sessionId);
             sessionId = null;
         }
         call.resolve();
@@ -235,6 +232,14 @@ public class GameRunMotionPlugin extends Plugin implements SensorEventListener {
         call.resolve();
     }
 
+    /** Keeps only the pass that is running (sessionId, or none) on the lock screen. */
+    @PluginMethod
+    public void keepLive(PluginCall call) {
+        String id = call.getString("sessionId");
+        if (PassLive.active() && !PassLive.active(id)) PassLive.cancel(getContext(), null);
+        call.resolve();
+    }
+
     /** With minutes: the pass is saved and the result shows for a while; without: it goes at once. */
     @PluginMethod
     public void endLive(PluginCall call) {
@@ -293,7 +298,7 @@ public class GameRunMotionPlugin extends Plugin implements SensorEventListener {
                 steps = Math.max(0, counted) + detected;
             } else {
                 long total = (long) event.values[0];
-                counted = Math.max(0, total - baseline(id, total));
+                counted = PassSteps.since(getContext(), id, total);
                 detected = 0;
                 steps = counted;
             }
@@ -311,28 +316,4 @@ public class GameRunMotionPlugin extends Plugin implements SensorEventListener {
     @Override
     public void onAccuracyChanged(Sensor sensor, int accuracy) {}
 
-    private SharedPreferences prefs() {
-        return getContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-    }
-
-    /**
-     * The counter only counts since the phone started, so the pass keeps its first reading. It is
-     * saved per pass and boot, so a reloaded pass screen continues from the same number.
-     */
-    private long baseline(String id, long total) {
-        int boot = Settings.Global.getInt(getContext().getContentResolver(), Settings.Global.BOOT_COUNT, -1);
-        String saved = prefs().getString(id, null);
-        if (saved != null) {
-            String[] parts = saved.split(":");
-            try {
-                long value = Long.parseLong(parts[0]);
-                int savedBoot = Integer.parseInt(parts[1]);
-                if (savedBoot == boot && value <= total) return value;
-            } catch (RuntimeException ignored) {
-                // Unreadable: start over from this reading.
-            }
-        }
-        prefs().edit().putString(id, total + ":" + boot).apply();
-        return total;
-    }
 }

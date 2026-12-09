@@ -177,7 +177,7 @@ struct UnlockLockScreenView: View {
 struct GameRunPassLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: GameRunPassAttributes.self) { context in
-            PassLockScreenView(attributes: context.attributes, state: context.state)
+            PassLockScreenView(attributes: context.attributes, state: context.state, stale: context.isStale)
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
@@ -221,6 +221,8 @@ struct PassLockScreenView: View {
     @Environment(\.colorScheme) private var scheme
     let attributes: GameRunPassAttributes
     let state: GameRunPassAttributes.ContentState
+    /// GameRun has not updated it for a while (it was closed): the numbers are the last ones it knew.
+    var stale = false
 
     var body: some View {
         let palette = Palette(scheme)
@@ -245,7 +247,10 @@ struct PassLockScreenView: View {
                     .font(.subheadline).foregroundStyle(palette.muted)
             }
             Text(PassFacts.line(state)).font(.footnote).foregroundStyle(palette.muted)
-            if let balance = PassFacts.balance(state) {
+            if stale && !state.saved {
+                Text("Passet pågår. Öppna GameRun för att räkna med de senaste stegen.")
+                    .font(.footnote.weight(.semibold)).foregroundStyle(palette.text)
+            } else if let balance = PassFacts.balance(state) {
                 Text(balance).font(.footnote.weight(.semibold)).foregroundStyle(palette.text)
             }
             if !state.saved {
