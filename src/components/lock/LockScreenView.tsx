@@ -23,25 +23,27 @@ export interface LockScreenViewProps {
 }
 
 const ICONS: Record<LockReason, LucideIcon> = { locked: Lock, limit: Hourglass, downtime: Moon, blocked: Ban, settings: Settings };
-const glass = "bg-white/[0.08] ring-1 ring-inset ring-white/[0.14] backdrop-blur-xl";
-const safeTop = "pt-[calc(var(--safe-area-inset-top,env(safe-area-inset-top))+1rem)]";
+const safeTop = "pt-[calc(var(--safe-area-inset-top,env(safe-area-inset-top))+1.25rem)]";
 const safeBottom = "pb-[calc(var(--safe-area-inset-bottom,env(safe-area-inset-bottom))+1.25rem)]";
 
 /**
  * What the child sees when a locked app sends them to GameRun: which app is locked and why, the
  * screen time they have, and two choices: go to GameRun or ask a parent for more time (a bottom sheet
- * with 5, 10 or 15 minutes). Purely presentational; LockScreen connects it to the app.
+ * with 5, 10 or 15 minutes). In the app's own white, navy and silver look (design canvas "Låst app").
+ * Purely presentational; LockScreen connects it to the app.
  */
 export function LockScreenView({ message, balance, request, onGoToGameRun }: LockScreenViewProps) {
   const [asking, setAsking] = useState(false);
   const Icon = ICONS[message.reason];
+  // Time left only helps when it can be used: not for an app that is never open or a used-up limit.
+  const showBalance = balance !== null && (message.reason === "locked" || message.reason === "downtime");
 
   return (
-    <div className="dark relative flex h-full w-full select-none flex-col overflow-hidden bg-background text-white">
-      <Wallpaper />
+    <div className="relative flex h-full w-full select-none flex-col overflow-hidden bg-background text-foreground">
+      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-[45%] bg-[radial-gradient(120%_80%_at_50%_0%,hsl(214_45%_94%),transparent_70%)]" />
 
-      <p className={cn("relative flex items-center justify-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-white/45", safeTop)}>
-        <GameRunLogo variant="mark" label={null} className="h-4 w-4" />
+      <p className={cn("relative flex items-center justify-center gap-2 text-[13px] font-semibold text-muted-foreground", safeTop)}>
+        <GameRunLogo label={null} className="h-5 w-5" />
         GameRun
       </p>
 
@@ -50,36 +52,43 @@ export function LockScreenView({ message, balance, request, onGoToGameRun }: Loc
           initial={{ scale: 0.85, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
           transition={{ type: "spring", stiffness: 300, damping: 22 }}
-          className="relative"
+          className="icon-tile flex h-24 w-24 items-center justify-center rounded-[30px] shadow-[0_14px_30px_-18px_hsl(214_68%_14%/0.45)]"
         >
-          <div aria-hidden="true" className="absolute inset-0 scale-[1.6] rounded-full bg-primary/25 blur-2xl" />
-          <div className={cn("relative flex h-24 w-24 items-center justify-center rounded-[30px]", glass)}>
-            <Icon className="h-11 w-11 text-primary" strokeWidth={1.75} aria-hidden="true" />
-          </div>
+          <Icon className={cn("h-11 w-11", message.reason === "blocked" ? "text-destructive" : "text-primary")} strokeWidth={1.75} aria-hidden="true" />
         </motion.div>
 
-        <h1 className="mt-8 font-display text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">{message.title}</h1>
-        <p className="mt-2 max-w-[20rem] text-[15px] leading-relaxed text-white/70">{message.text}</p>
+        <h1 className="mt-7 font-display text-[1.75rem] font-bold leading-tight tracking-[-0.02em] text-primary">{message.title}</h1>
+        <p className="mt-2.5 max-w-[20rem] text-[15px] leading-relaxed text-muted-foreground">{message.text}</p>
 
-        {balance !== null && (
-          <p className={cn("mt-6 flex h-10 items-center gap-2 rounded-full px-4 text-sm font-semibold", glass)}>
-            <Hourglass className="h-4 w-4 text-primary" aria-hidden="true" />
-            <span><span className="tabular-nums text-primary">{formatMinutes(balance)}</span> skärmtid kvar</span>
-          </p>
+        {showBalance && (
+          <section aria-label="Skärmtid kvar" className="card-metal mt-7 flex w-full max-w-sm items-center gap-3.5 rounded-[22px] px-4 py-3.5 text-left">
+            <span aria-hidden="true" className="icon-tile flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">
+              <Hourglass className="h-5 w-5 text-primary" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[13px] font-semibold text-muted-foreground">Skärmtid kvar</span>
+              <span className="block font-display text-[1.6rem] font-bold leading-tight tabular-nums text-primary">{formatMinutes(balance)}</span>
+            </span>
+            <span className="shrink-0 text-right text-[13px] leading-snug text-muted-foreground">
+              Lås upp
+              <br />
+              på Hem
+            </span>
+          </section>
         )}
       </main>
 
-      <div className={cn("relative mx-auto w-full max-w-md space-y-3 px-5", safeBottom)}>
+      <div className={cn("relative mx-auto w-full max-w-md space-y-2.5 px-5", safeBottom)}>
         <button
           type="button"
           onClick={onGoToGameRun}
-          className="flex h-14 w-full items-center justify-center gap-2 rounded-full bg-primary text-base font-bold text-primary-foreground shadow-glow-primary transition active:scale-[0.98]"
+          className="bg-primary-gradient flex h-14 w-full items-center justify-center gap-2 rounded-2xl text-base font-bold text-primary-foreground shadow-[0_10px_24px_-14px_hsl(214_68%_14%/0.8)] transition active:scale-[0.98]"
         >
           <Home className="h-5 w-5" aria-hidden="true" />
           Gå till GameRun
         </button>
         {request.pending !== null ? (
-          <p role="status" className={cn("flex h-14 items-center justify-center gap-2 rounded-full px-4 text-[15px] font-semibold text-white/80", glass)}>
+          <p role="status" className="flex h-14 items-center justify-center gap-2 rounded-2xl bg-muted px-4 text-[15px] font-semibold text-muted-foreground">
             <Clock className="h-5 w-5" aria-hidden="true" />
             Väntar på svar om {request.pending} min
           </p>
@@ -87,7 +96,7 @@ export function LockScreenView({ message, balance, request, onGoToGameRun }: Loc
           <button
             type="button"
             onClick={() => setAsking(true)}
-            className={cn("flex h-14 w-full items-center justify-center gap-2 rounded-full text-base font-bold text-white transition active:scale-[0.98]", glass)}
+            className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl border border-border bg-card text-base font-bold text-primary transition hover:bg-muted/60 active:scale-[0.98]"
           >
             <HandHeart className="h-5 w-5" aria-hidden="true" />
             Be om mer skärmtid
@@ -98,17 +107,6 @@ export function LockScreenView({ message, balance, request, onGoToGameRun }: Loc
       <AnimatePresence>
         {asking && <RequestSheet key="sheet" request={request} onClose={() => setAsking(false)} />}
       </AnimatePresence>
-    </div>
-  );
-}
-
-function Wallpaper() {
-  return (
-    <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-      <div className="lock-drift absolute -left-1/3 -top-1/4 h-[70%] w-[110%] rounded-full bg-[radial-gradient(closest-side,hsl(200_100%_50%/0.45),transparent)]" />
-      <div className="lock-drift-slow absolute -right-1/3 top-[20%] h-[60%] w-[95%] rounded-full bg-[radial-gradient(closest-side,hsl(238_84%_62%/0.4),transparent)]" />
-      <div className="lock-drift absolute -bottom-1/4 -left-1/4 h-[55%] w-[90%] rounded-full bg-[radial-gradient(closest-side,hsl(152_76%_45%/0.18),transparent)]" />
-      <div className="absolute inset-0 bg-[linear-gradient(to_bottom,rgba(0,0,0,0.1),rgba(0,0,0,0)_35%,rgba(0,0,0,0.6))]" />
     </div>
   );
 }
@@ -132,7 +130,7 @@ function RequestSheet({ request, onClose }: { request: LockScreenRequest; onClos
     <>
       <motion.div
         aria-hidden="true"
-        className="absolute inset-0 z-10 bg-black/60"
+        className="absolute inset-0 z-10 bg-primary/45"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
@@ -142,7 +140,7 @@ function RequestSheet({ request, onClose }: { request: LockScreenRequest; onClos
         role="dialog"
         aria-modal="true"
         aria-labelledby="lock-ask-title"
-        className={cn("absolute inset-x-0 bottom-0 z-20 mx-auto max-w-lg rounded-t-[28px] bg-card px-5 pt-3 ring-1 ring-white/[0.06]", safeBottom)}
+        className={cn("absolute inset-x-0 bottom-0 z-20 mx-auto max-w-lg rounded-t-[28px] bg-card px-5 pt-3 shadow-[0_-12px_40px_-20px_hsl(214_68%_14%/0.5)]", safeBottom)}
         initial={{ y: "100%" }}
         animate={{ y: 0 }}
         exit={{ y: "100%" }}
@@ -152,20 +150,20 @@ function RequestSheet({ request, onClose }: { request: LockScreenRequest; onClos
         dragElastic={{ top: 0, bottom: 0.6 }}
         onDragEnd={(_, info) => { if (info.offset.y > 80 || info.velocity.y > 500) onClose(); }}
       >
-        <div aria-hidden="true" className="mx-auto mb-5 h-1 w-9 rounded-full bg-white/25" />
+        <div aria-hidden="true" className="mx-auto mb-5 h-1 w-9 rounded-full bg-input" />
         {sent !== null ? (
           <div role="status" className="pb-4 pt-2 text-center">
             <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-reward text-reward-foreground">
               <Check className="h-7 w-7" strokeWidth={3} aria-hidden="true" />
             </span>
-            <h2 id="lock-ask-title" className="mt-4 font-display text-xl font-bold">Skickat!</h2>
+            <h2 id="lock-ask-title" className="mt-4 font-display text-xl font-bold text-primary">Skickat!</h2>
             <p className="mt-1 text-sm text-muted-foreground">
               {parent ?? "Din förälder"} får din fråga om {sent} min. Du ser svaret i GameRun.
             </p>
           </div>
         ) : (
           <>
-            <h2 id="lock-ask-title" className="font-display text-xl font-bold">Be om mer skärmtid</h2>
+            <h2 id="lock-ask-title" className="font-display text-xl font-bold text-primary">Be om mer skärmtid</h2>
             <p className="mt-1 text-sm text-muted-foreground">
               {parent
                 ? `Hur mycket extra tid vill du ha? ${parent} får frågan i sin GameRun-app.`
@@ -180,13 +178,13 @@ function RequestSheet({ request, onClose }: { request: LockScreenRequest; onClos
                   type="button"
                   onClick={() => void submit()}
                   disabled={request.sending || !parent}
-                  className="mt-5 flex h-14 w-full items-center justify-center rounded-full bg-primary text-base font-bold text-primary-foreground transition active:scale-[0.98] disabled:opacity-50"
+                  className="bg-primary-gradient mt-5 flex h-14 w-full items-center justify-center rounded-2xl text-base font-bold text-primary-foreground transition active:scale-[0.98] disabled:opacity-50"
                 >
                   {request.sending ? "Skickar…" : `Skicka förfrågan om ${minutes} min`}
                 </button>
               </>
             ) : (
-              <p className="mt-4 rounded-2xl bg-muted/60 p-4 text-sm text-muted-foreground">
+              <p className="mt-4 rounded-2xl bg-muted p-4 text-sm text-muted-foreground">
                 Be en förälder lägga till dig i sin GameRun-app. Sedan kan du be om tid här.
               </p>
             )}

@@ -9,6 +9,7 @@
 @source "../src";
 @import "tw-animate-css";
 
+/* The dark look is gone; "dark:" classes stay inert (no element has the class "dark"). */
 @custom-variant dark (&:is(.dark *));
 
 /*
@@ -151,70 +152,6 @@
   --sidebar-ring: hsl(214 84% 56%);
 }
 
-/* Only for the lock screen (LockScreenView puts "dark" on its own root over its dark wallpaper); the app itself has no dark look any more. */
-.dark {
-  color-scheme: dark;
-  /* Near-black with a hint of blue; cards sit one step lighter (Material-style tonal surfaces). */
-  --background: hsl(223 41% 3%);
-  --foreground: hsl(0 0% 100%);
-  --card: hsl(222 18% 7.5%);
-  --card-foreground: hsl(0 0% 100%);
-  --popover: hsl(222 18% 7.5%);
-  --popover-foreground: hsl(0 0% 100%);
-  --primary: hsl(200 100% 50%);
-  --primary-foreground: hsl(220 20% 2%);
-  --secondary: hsl(210 100% 60%);
-  --secondary-foreground: hsl(0 0% 100%);
-  --muted: hsl(222 14% 12%);
-  --muted-foreground: hsl(220 10% 62%);
-  --accent: hsl(200 100% 50%);
-  --accent-foreground: hsl(220 20% 2%);
-  --destructive: hsl(0 84% 60%);
-  --destructive-foreground: hsl(0 0% 100%);
-  --border: hsl(222 14% 15%);
-  --input: hsl(222 14% 18%);
-  --ring: hsl(200 100% 50%);
-  /* Earning colour: everything you earn (passes, tasks, +minutes) is green; your balance is blue. */
-  --reward: hsl(152 76% 48%);
-  --reward-foreground: hsl(220 20% 2%);
-  /* Filled red buttons. --destructive stays the (lighter) red for text on the dark background;
-     white on --destructive only reached ~3.8:1, white on --danger passes 4.5:1. */
-  --danger: hsl(0 64% 50%);
-  --danger-foreground: hsl(0 0% 100%);
-  --radius: 1rem;
-  --gradient-activity: linear-gradient(135deg, hsl(200 100% 50%) 0%, hsl(210 100% 60%) 100%);
-  --gradient-reward: linear-gradient(135deg, hsl(200 100% 50%) 0%, hsl(190 100% 45%) 100%);
-  --gradient-hero: linear-gradient(135deg, hsl(200 100% 50%) 0%, hsl(220 100% 55%) 50%, hsl(240 80% 60%) 100%);
-  --gradient-glass: linear-gradient(135deg, rgba(0,10,30,0.9) 0%, rgba(0,20,50,0.7) 100%);
-  --gradient-glow: linear-gradient(135deg, hsl(200 100% 50% / 0.2) 0%, hsl(210 100% 60% / 0.1) 100%);
-  --shadow-soft: 0 4px 20px -4px hsl(200 100% 50% / 0.2);
-  --shadow-glow-primary: 0 10px 30px -14px hsl(200 100% 50% / 0.7);
-  --shadow-glow-secondary: 0 0 30px -5px hsl(210 100% 60% / 0.5);
-  --shadow-card: 0 8px 32px -12px hsl(200 100% 50% / 0.15);
-  --shadow-neon: 0 0 20px hsl(200 100% 50% / 0.4), 0 0 40px hsl(200 100% 50% / 0.2), 0 0 60px hsl(200 100% 50% / 0.1);
-  --app-font-display: 'Space Grotesk', sans-serif;
-  --app-font-body: 'Nunito', sans-serif;
-  --sidebar: hsl(220 20% 3%);
-  --sidebar-foreground: hsl(0 0% 90%);
-  --sidebar-primary: hsl(200 100% 50%);
-  --sidebar-primary-foreground: hsl(220 20% 2%);
-  --sidebar-accent: hsl(220 15% 10%);
-  --sidebar-accent-foreground: hsl(0 0% 90%);
-  --sidebar-border: hsl(220 15% 18%);
-  --sidebar-ring: hsl(200 100% 50%);
-  /* The light look's new pieces, in the dark look's own colours. */
-  --progress: hsl(200 100% 50%);
-  --progress-light: hsl(210 100% 60%);
-  --gradient-progress: linear-gradient(90deg, hsl(200 100% 50%) 0%, hsl(210 100% 60%) 100%);
-  --gradient-progress-vertical: linear-gradient(180deg, hsl(200 100% 50%) 0%, hsl(210 100% 60%) 100%);
-  --gradient-primary: linear-gradient(180deg, hsl(200 100% 50%) 0%, hsl(200 100% 50%) 100%);
-  --gradient-navy-card: linear-gradient(160deg, hsl(220 15% 8%) 0%, hsl(220 15% 6%) 100%);
-  --navy-card-border: hsl(220 15% 18%);
-  --metal-edge: linear-gradient(hsl(220 15% 18%), hsl(220 15% 18%));
-  --silver-tile: linear-gradient(hsl(220 15% 12%), hsl(220 15% 12%));
-  --silver-tile-border: hsl(220 15% 18%);
-}
-
 @layer base {
   * {
     border-color: var(--color-border);
@@ -242,26 +179,6 @@
     user-select: none;
     -webkit-touch-callout: none;
   }
-}
-
-/* Lock screen: the slowly moving wallpaper. */
-@utility lock-drift {
-    animation: lock-drift 18s ease-in-out infinite alternate;
-    will-change: transform;
-}
-
-@utility lock-drift-slow {
-    animation: lock-drift 26s ease-in-out infinite alternate-reverse;
-    will-change: transform;
-}
-
-@keyframes lock-drift {
-    from { transform: translate3d(0, 0, 0) scale(1); }
-    to { transform: translate3d(6%, 4%, 0) scale(1.08); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .lock-drift, .lock-drift-slow { animation: none; }
 }
 
 /* A light-blue progress fill (bars); progress-fill-vertical for upright bars. */
