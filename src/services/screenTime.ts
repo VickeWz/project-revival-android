@@ -68,6 +68,8 @@ interface ScreenTimePlugin {
   openSettings(): Promise<ScreenTimeStatus>;
   /** Android only: the home-screen apps (package name and name), for picking apps in the parent app. */
   installedApps(): Promise<{ apps: { id: string; name: string }[] }>;
+  /** Android only: the home-screen apps' icons as small data URLs, shared with linked parents. */
+  appIcons(): Promise<{ icons: { id: string; icon: string }[] }>;
 }
 export const screenTimePlugin = registerPlugin<ScreenTimePlugin>('GameRunScreenTime');
 export const screenTimeAvailable = () =>

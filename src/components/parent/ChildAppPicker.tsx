@@ -55,9 +55,7 @@ export function ChildAppPicker({ apps, selected, onChange, disabled = false }: C
                   onClick={() => toggle(app.id)}
                   className="flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left transition-colors active:bg-muted/60 disabled:opacity-50"
                 >
-                  <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-muted font-display text-sm font-bold uppercase text-muted-foreground">
-                    {app.name.charAt(0)}
-                  </span>
+                  <ChildAppIcon app={app} />
                   <span className="min-w-0 flex-1 truncate font-semibold">{app.name}</span>
                   <span
                     aria-hidden="true"
@@ -75,6 +73,41 @@ export function ChildAppPicker({ apps, selected, onChange, disabled = false }: C
         )}
       </ul>
     </div>
+  );
+}
+
+/**
+ * The app's own icon from the child's phone, or its first letter while the phone has not shared it
+ * (before Lovable prompt 15, an iPhone, or an icon that could not be drawn).
+ */
+export function ChildAppIcon({ app, className }: { app: Pick<ChildApp, "name" | "icon">; className?: string }) {
+  const [broken, setBroken] = useState(false);
+  if (app.icon && !broken) {
+    return (
+      <img
+        src={app.icon}
+        alt=""
+        aria-hidden="true"
+        width={36}
+        height={36}
+        loading="lazy"
+        decoding="async"
+        draggable={false}
+        onError={() => setBroken(true)}
+        className={cn("h-9 w-9 shrink-0 rounded-xl object-contain", className)}
+      />
+    );
+  }
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-muted font-display text-sm font-bold uppercase text-muted-foreground",
+        className,
+      )}
+    >
+      {app.name.charAt(0)}
+    </span>
   );
 }
 

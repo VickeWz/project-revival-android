@@ -282,7 +282,7 @@ public class GameRunScreenTimePlugin extends Plugin {
 
     /**
      * The apps on the phone (name and package), so a parent can pick apps for app limits in the
-     * parent app. Only home-screen apps, no icons or usage.
+     * parent app. Only home-screen apps, no usage; their icons come from appIcons.
      */
     @PluginMethod
     public void installedApps(PluginCall call) {
@@ -296,6 +296,26 @@ public class GameRunScreenTimePlugin extends Plugin {
             }
             JSObject result = new JSObject();
             result.put("apps", apps);
+            call.resolve(result);
+        });
+    }
+
+    /**
+     * The home-screen apps' icons as small data URLs ({ icons: [{ id, icon }] }), shared with linked
+     * parents so the parent app shows each app's real icon. Nothing else about the apps.
+     */
+    @PluginMethod
+    public void appIcons(PluginCall call) {
+        execute(() -> {
+            JSArray icons = new JSArray();
+            for (java.util.Map.Entry<String, String> entry : AppIcons.all(getContext()).entrySet()) {
+                JSObject item = new JSObject();
+                item.put("id", entry.getKey());
+                item.put("icon", entry.getValue());
+                icons.put(item);
+            }
+            JSObject result = new JSObject();
+            result.put("icons", icons);
             call.resolve(result);
         });
     }

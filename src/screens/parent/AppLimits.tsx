@@ -8,7 +8,7 @@ import { Switch } from "@/components/ui/switch";
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import { AppScreen } from "@/components/layout/AppScreen";
 import { MinutePicker } from "@/components/MinutePicker";
-import { ChildAppPicker, describeApps } from "@/components/parent/ChildAppPicker";
+import { ChildAppIcon, ChildAppPicker, describeApps } from "@/components/parent/ChildAppPicker";
 import { loadChildApps, type ChildApp } from "@/lib/child-apps";
 import { APP_LIST_NAMES, appRuleKind, cleanPackages } from "@/lib/device-rules";
 import { untypedFrom } from "@/lib/untyped-db";
@@ -228,9 +228,7 @@ export default function AppLimits() {
           {limits.map((limit) => (
             <li key={limit.id} className="flex min-h-16 items-center gap-3 px-4 py-3">
               <button type="button" onClick={() => open(limit)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-                <span aria-hidden="true" className="icon-tile flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">
-                  <Timer className="h-5 w-5 text-primary" />
-                </span>
+                <LimitIcon packages={cleanPackages(limit.app_packages)} apps={apps} />
                 <span className="min-w-0">
                   <span className="block truncate font-semibold">{limit.app_name}</span>
                   <span className="block truncate text-sm text-muted-foreground">
@@ -384,5 +382,23 @@ export default function AppLimits() {
         </DrawerContent>
       </Drawer>
     </AppScreen>
+  );
+}
+
+/** A limit's first app with its own icon (the next one peeking out behind it), or the timer. */
+function LimitIcon({ packages, apps }: { packages: readonly string[]; apps: readonly ChildApp[] }) {
+  const chosen = packages.map((id) => apps.find((app) => app.id === id)).filter((app): app is ChildApp => !!app?.icon);
+  if (chosen.length === 0) {
+    return (
+      <span aria-hidden="true" className="icon-tile flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">
+        <Timer className="h-5 w-5 text-primary" />
+      </span>
+    );
+  }
+  return (
+    <span aria-hidden="true" className="relative h-10 w-10 shrink-0">
+      {chosen[1] && <ChildAppIcon app={chosen[1]} className="absolute right-0 top-0 h-7 w-7 rounded-lg opacity-80" />}
+      <ChildAppIcon app={chosen[0]!} className={cn("absolute", chosen[1] ? "bottom-0 left-0 h-8 w-8 rounded-lg ring-2 ring-card" : "inset-0 h-10 w-10")} />
+    </span>
   );
 }
