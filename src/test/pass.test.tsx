@@ -119,10 +119,10 @@ it('shows the challenges with saved progress under Rörelse', () => {
 
 it('pins a challenge on Tjäna and unpins it again', () => {
   render(<Pass />);
-  fireEvent.click(screen.getByRole('button', { name: 'Fäst Dagens kilometer i passet' }));
-  expect(screen.getByRole('button', { name: 'Lossa Dagens kilometer från passet' })).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(screen.getByRole('button', { name: 'Fäst Dagens kilometer' }));
+  expect(screen.getByRole('button', { name: 'Lossa Dagens kilometer' })).toHaveAttribute('aria-pressed', 'true');
   expect(getPinned('child-profile')).toEqual(['dag-1km']);
-  fireEvent.click(screen.getByRole('button', { name: 'Lossa Dagens kilometer från passet' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Lossa Dagens kilometer' }));
   expect(getPinned('child-profile')).toEqual([]);
 });
 
@@ -150,7 +150,7 @@ it('shows only pinned challenges in the pass, and lets the child pin more withou
 
   fireEvent.click(screen.getByRole('button', { name: 'Lägg till' }));
   const picker = await screen.findByRole('list', { name: 'Alla utmaningar' });
-  fireEvent.click(within(picker).getByRole('button', { name: 'Fäst 5 km på en vecka i passet' }));
+  fireEvent.click(within(picker).getByRole('button', { name: 'Fäst 5 km på en vecka' }));
   fireEvent.click(screen.getByRole('button', { name: 'Klar' }));
   // The new pin counts this pass's 800 m at once: 4.5 km saved + 0.8 km.
   expect(within(await screen.findByRole('list', { name: 'Fästa utmaningar' })).getByRole('progressbar', { name: '5 km på en vecka' }))
@@ -166,10 +166,10 @@ it('shows an empty state with a quick way to pin when nothing is pinned', async 
   expect(screen.queryByRole('progressbar', { name: 'Dagens kilometer' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Fäst en utmaning' }));
   const picker = await screen.findByRole('list', { name: 'Alla utmaningar' });
-  fireEvent.click(within(picker).getByRole('button', { name: 'Fäst Dagens kilometer i passet' }));
+  fireEvent.click(within(picker).getByRole('button', { name: 'Fäst Dagens kilometer' }));
   expect(screen.queryByText('Inga fästa utmaningar')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Klar' }));
-  fireEvent.click(within(await screen.findByRole('list', { name: 'Fästa utmaningar' })).getByRole('button', { name: 'Lossa Dagens kilometer från passet' }));
+  fireEvent.click(within(await screen.findByRole('list', { name: 'Fästa utmaningar' })).getByRole('button', { name: 'Lossa Dagens kilometer' }));
   expect(screen.getByText('Inga fästa utmaningar')).toBeInTheDocument();
 });
 

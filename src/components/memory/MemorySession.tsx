@@ -94,8 +94,14 @@ export function MemorySession({ exercise, recordBefore, attemptsBefore, onExit, 
   const playRef = useRef<{ id: string; startedAt: Date } | null>(null);
   const saving = useRef<Promise<void>>(Promise.resolve());
 
+  // The sequence just answered right: Färgsekvenser, Riktningsminne, Positionsminne and Mönsterminne
+  // build the next one on it (createTrial), and a new play starts over.
+  const lastTrial = useRef<MemoryTrial | null>(null);
+
   const nextTrial = useCallback((sequence: number) => {
-    setTrial(createTrial(exercise, difficultyFor(sequence), rng));
+    const next = createTrial(exercise, difficultyFor(sequence), rng, sequence > 1 ? lastTrial.current : null);
+    lastTrial.current = next;
+    setTrial(next);
     setEntered([]);
     setTyped("");
     setChosen([]);

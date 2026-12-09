@@ -162,15 +162,32 @@ export const claimKey = (claim: { id: string; periodStart: string }) => `${claim
 export const CHALLENGES_SHOWN = 3;
 
 /**
- * The order within a group: ready to claim first, then the ones still to do (in the database's
- * order), then the done ones; "Visa alla" shows the rest.
+ * The order of a period's challenges on Tjäna: the pinned ones first (the latest pinned on top), then
+ * the ones ready to claim, then the ones still to do, then the done ones; otherwise as listed.
  */
-export function orderForList(challenges: ChallengeProgress[]): ChallengeProgress[] {
+export function orderForList(challenges: ChallengeProgress[], pinned: readonly string[] = []): ChallengeProgress[] {
+  const pin = (challenge: ChallengeProgress) => pinned.indexOf(challenge.id);
   const rank = (challenge: ChallengeProgress) =>
     challenge.claimable ? 0 : challenge.rewarded || isDone(challenge, challenge.progress) ? 2 : 1;
   return challenges.map((challenge, index) => ({ challenge, index }))
-    .sort((a, b) => rank(a.challenge) - rank(b.challenge) || a.index - b.index)
+    .sort((a, b) => {
+      const pa = pin(a.challenge);
+      const pb = pin(b.challenge);
+      if (pa >= 0 || pb >= 0) return pa >= 0 && pb >= 0 ? pb - pa : pa >= 0 ? -1 : 1;
+      return rank(a.challenge) - rank(b.challenge) || a.index - b.index;
+    })
     .map(({ challenge }) => challenge);
+}
+
+/**
+ * What a period shows before "Visa alla": every pinned challenge and every one ready to claim, then the
+ * next in order until there are CHALLENGES_SHOWN. `ordered` comes from orderForList.
+ */
+export function collapsedList(ordered: ChallengeProgress[], pinned: readonly string[] = []): ChallengeProgress[] {
+  const always = new Set(ordered.filter((challenge) => pinned.includes(challenge.id) || challenge.claimable));
+  const fill = Math.max(0, CHALLENGES_SHOWN - always.size);
+  const keep = new Set([...always, ...ordered.filter((challenge) => !always.has(challenge)).slice(0, fill)]);
+  return ordered.filter((challenge) => keep.has(challenge));
 }
 
 /** "47 h kvar att hämta", "Mindre än en timme kvar att hämta". */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  createTrial, difficultyFor, EXERCISE_INFO, exerciseForDay, itemsFor, MEMORY_EXERCISES, showDuration, START_ITEMS,
+  BUILDS_ON_PREVIOUS, createTrial, difficultyFor, EXERCISE_INFO, exerciseForDay, itemsFor, MEMORY_EXERCISES, showDuration, START_ITEMS,
   type MemoryTrial,
 } from "@/lib/memory/exercises";
 import { isEasyAttempt, memoryPlayMinutes, memoryRules, memorySequenceMinutes } from "@/lib/memory/rewards";
@@ -92,6 +92,64 @@ describe("createTrial", () => {
       const hard = lengthOf(createTrial(exercise, 6, seeded(2)));
       expect(hard, exercise).toBeGreaterThan(easy);
     }
+  });
+});
+
+describe("sequences that build on the one before", () => {
+  const ids = (trial: MemoryTrial) =>
+    trial.type === "order" ? trial.tokens.map((token) => token.id) : trial.type === "grid" ? trial.cells : [];
+
+  it("keeps the colours and arrows and adds one at the end", () => {
+    for (const exercise of ["farger", "riktningar"] as const) {
+      const rng = seeded(7);
+      let previous = createTrial(exercise, 0, rng);
+      for (let difficulty = 1; difficulty <= 8; difficulty++) {
+        const next = createTrial(exercise, difficulty, rng, previous);
+        const before = ids(previous);
+        expect(ids(next).slice(0, before.length), exercise).toEqual(before);
+        expect(ids(next), exercise).toHaveLength(before.length + 1);
+        previous = next;
+      }
+    }
+  });
+
+  it("keeps Positionsminne's squares in order, also when the grid grows", () => {
+    const rng = seeded(3);
+    let previous = createTrial("positioner", 0, rng);
+    for (let difficulty = 1; difficulty <= 9; difficulty++) {
+      const next = createTrial("positioner", difficulty, rng, previous);
+      if (previous.type !== "grid" || next.type !== "grid") throw new Error("not a grid");
+      const from = previous.size;
+      const moved = previous.cells.map((cell) => Math.floor(cell / from) * next.size + (cell % from));
+      expect(next.cells.slice(0, moved.length)).toEqual(moved);
+      expect(next.cells).toHaveLength(moved.length + 1);
+      expect(next.cells[moved.length]).not.toBe(moved[moved.length - 1]);
+      previous = next;
+    }
+  });
+
+  it("keeps Mönsterminne's pattern and fills one more square", () => {
+    const rng = seeded(5);
+    let previous = createTrial("monster", 0, rng);
+    for (let difficulty = 1; difficulty <= 9; difficulty++) {
+      const next = createTrial("monster", difficulty, rng, previous);
+      if (previous.type !== "grid" || next.type !== "grid") throw new Error("not a grid");
+      const from = previous.size;
+      const moved = previous.cells.map((cell) => Math.floor(cell / from) * next.size + (cell % from));
+      for (const cell of moved) expect(next.cells).toContain(cell);
+      expect(next.cells).toHaveLength(moved.length + 1);
+      expect(new Set(next.cells).size).toBe(next.cells.length);
+      previous = next;
+    }
+  });
+
+  it("starts over in the other exercises and without a previous sequence", () => {
+    expect([...BUILDS_ON_PREVIOUS].sort()).toEqual(["farger", "monster", "positioner", "riktningar"]);
+    const first = createTrial("siffror", 0, seeded(1));
+    const next = createTrial("siffror", 1, seeded(9), first);
+    if (first.type !== "digits" || next.type !== "digits") throw new Error("not digits");
+    expect(next.digits.startsWith(first.digits)).toBe(false);
+    expect(lengthOf(createTrial("farger", 3, seeded(4), null))).toBe(5);
   });
 });
 

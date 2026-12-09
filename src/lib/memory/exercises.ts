@@ -114,9 +114,13 @@ const WORDS = [
   "drake", "pirat", "skatt", "tält",
 ].map((word) => ({ id: `ord-${word}`, label: word }));
 
-/** A run of `length` tokens from `pool`, never the same one twice in a row. */
-function run(rng: Rng, pool: readonly MemoryToken[], length: number): MemoryToken[] {
-  const tokens: MemoryToken[] = [];
+/**
+ * A run of `length` tokens from `pool`, never the same one twice in a row. With `start` (the previous
+ * sequence's tokens, all in the pool) the run keeps them and only adds new ones at the end.
+ */
+function run(rng: Rng, pool: readonly MemoryToken[], length: number, start: readonly MemoryToken[] = []): MemoryToken[] {
+  const ids = new Set(pool.map((token) => token.id));
+  const tokens: MemoryToken[] = start.length < length && start.every((token) => ids.has(token.id)) ? [...start] : [];
   while (tokens.length < length) {
     const next = pick(rng, pool);
     if (pool.length > 1 && next.id === tokens[tokens.length - 1]?.id) continue;
@@ -125,13 +129,33 @@ function run(rng: Rng, pool: readonly MemoryToken[], length: number): MemoryToke
   return tokens;
 }
 
-/** One sequence of an exercise at a difficulty (0 = the easiest, START_ITEMS things to remember). */
-export function createTrial(exercise: MemoryExercise, difficulty: number, rng: Rng = Math.random): MemoryTrial {
+/** A cell of a size × size grid in a bigger grid, in the same row and column. */
+const regrid = (cell: number, from: number, to: number) => Math.floor(cell / from) * to + (cell % from);
+
+/** The previous sequence's cells in a grid of `size`, when it was a grid of the same kind. */
+function previousCells(previous: MemoryTrial | null | undefined, ordered: boolean, size: number): number[] {
+  if (previous?.type !== "grid" || previous.ordered !== ordered || previous.size > size) return [];
+  return previous.cells.map((cell) => regrid(cell, previous.size, size));
+}
+
+/**
+ * Exercises where every sequence builds on the one before: the same colours, arrows, squares or pattern
+ * again with one more added, instead of a new one each time.
+ */
+export const BUILDS_ON_PREVIOUS: readonly MemoryExercise[] = ["farger", "positioner", "riktningar", "monster"];
+
+/**
+ * One sequence of an exercise at a difficulty (0 = the easiest, START_ITEMS things to remember). With
+ * `previous` (the sequence just answered right in the same play), Färgsekvenser, Riktningsminne,
+ * Positionsminne and Mönsterminne keep it and add to it (BUILDS_ON_PREVIOUS); the others start over.
+ */
+export function createTrial(exercise: MemoryExercise, difficulty: number, rng: Rng = Math.random, previous: MemoryTrial | null = null): MemoryTrial {
   const n = itemsFor(difficulty);
+  const before = previous?.type === "order" ? previous.tokens : [];
   switch (exercise) {
     case "farger": {
       const pads = COLORS.slice(0, n < 7 ? 4 : 6);
-      return { type: "order", tokens: run(rng, pads, n), pads, showMs: 0 };
+      return { type: "order", tokens: run(rng, pads, n, before), pads, showMs: 0 };
     }
     case "siffror": {
       const length = Math.min(12, n);
@@ -141,7 +165,11 @@ export function createTrial(exercise: MemoryExercise, difficulty: number, rng: R
     case "monster": {
       const size = n < 6 ? 3 : n < 10 ? 4 : 5;
       const count = Math.min(n, size * size - 2);
-      const cells = sample(rng, Array.from({ length: size * size }, (_, i) => i), count).sort((a, b) => a - b);
+      const kept = previousCells(previous, false, size);
+      const cells = (kept.length > 0 && kept.length < count
+        ? [...kept, ...sample(rng, Array.from({ length: size * size }, (_, i) => i).filter((cell) => !kept.includes(cell)), count - kept.length)]
+        : sample(rng, Array.from({ length: size * size }, (_, i) => i), count)
+      ).sort((a, b) => a - b);
       return { type: "grid", size, cells, ordered: false, showMs: 1500 + 450 * count };
     }
     case "ord": {
@@ -152,7 +180,8 @@ export function createTrial(exercise: MemoryExercise, difficulty: number, rng: R
     }
     case "positioner": {
       const size = n < 8 ? 3 : 4;
-      const cells: number[] = [];
+      const kept = previousCells(previous, true, size);
+      const cells: number[] = kept.length < n ? kept : [];
       while (cells.length < n) {
         const cell = int(rng, 0, size * size - 1);
         if (cell !== cells[cells.length - 1]) cells.push(cell);
@@ -167,7 +196,7 @@ export function createTrial(exercise: MemoryExercise, difficulty: number, rng: R
     }
     case "riktningar": {
       const pads = ARROWS.slice(0, n < 8 ? 4 : 8);
-      return { type: "order", tokens: run(rng, pads, n), pads, showMs: 0 };
+      return { type: "order", tokens: run(rng, pads, n, before), pads, showMs: 0 };
     }
     case "saknas": {
       const count = Math.min(n, 12);

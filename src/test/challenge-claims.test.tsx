@@ -42,6 +42,15 @@ describe("claiming challenges", () => {
     expect(ordered[1]).toBe("vecka-10km");
   });
 
+  it("puts pinned challenges first, the latest pinned on top", () => {
+    const week = all({ "langpass-10km": { rewarded: true, claimable: true, progress: 10000 } }).filter((challenge) => challenge.period === "week");
+    const others = week.filter((challenge) => challenge.id !== "langpass-10km");
+    const last = others[others.length - 1]!.id;
+    const second = others[others.length - 2]!.id;
+    const ordered = orderForList(week, [second, last]).map((challenge) => challenge.id);
+    expect(ordered.slice(0, 3)).toEqual([last, second, "langpass-10km"]);
+  });
+
   it("says how long is left to claim", () => {
     const now = Date.parse("2026-12-08T12:00:00Z");
     expect(claimTimeLeft("2026-12-10T11:00:00Z", now)).toBe("47 h kvar att hämta");
@@ -51,6 +60,21 @@ describe("claiming challenges", () => {
 });
 
 describe("ChallengeList", () => {
+  it("moves a challenge pinned under Visa alla to the top, and keeps it shown when the list is closed", () => {
+    const challenges = all();
+    const { rerender } = render(<ChallengeList challenges={challenges} ready pinned={[]} onTogglePin={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Visa alla 11" }));
+    const week = () => within(screen.getByRole("list", { name: "Den här veckan" })).getAllByRole("listitem");
+    const bottom = week()[week().length - 1]!;
+    const bottomTitle = within(bottom).getByRole("button", { name: /Fäst/ }).getAttribute("aria-label");
+    const id = challenges.filter((challenge) => challenge.period === "week").find((challenge) => bottomTitle?.includes(challenge.title))!.id;
+    rerender(<ChallengeList challenges={challenges} ready pinned={[id]} onTogglePin={() => {}} />);
+    expect(week()[0]).toHaveTextContent(challenges.find((challenge) => challenge.id === id)!.title);
+    fireEvent.click(screen.getByRole("button", { name: "Visa färre" }));
+    expect(week()).toHaveLength(CHALLENGES_SHOWN);
+    expect(week()[0]).toHaveTextContent(challenges.find((challenge) => challenge.id === id)!.title);
+  });
+
   it("shows a few per period and the rest behind Visa alla", () => {
     render(<ChallengeList challenges={all()} ready />);
     const week = screen.getByRole("list", { name: "Den här veckan" });

@@ -10,9 +10,9 @@ import {
   DrawerTitle,
 } from "@/components/ui/drawer";
 import {
-  CHALLENGES_SHOWN,
   claimKey,
   claimTimeLeft,
+  collapsedList,
   formatProgress,
   groupByPeriod,
   isDone,
@@ -30,9 +30,9 @@ const NOT_READY = "Utmaningarna börjar räknas när databasen är uppdaterad.";
 type ClaimTarget = { id: string; periodStart: string };
 
 /**
- * Utmaningar on Tjäna → Rörelse: the first few of today's and this week's challenges (the ones ready to
- * claim first, then the ones still to do), "Visa alla" for the rest, a pin button to show one on the
- * pass screen, and Hämta on a done challenge, which gives its minutes (Lovable prompt 13). Done
+ * Utmaningar on Tjäna → Rörelse: the first few of today's and this week's challenges (the pinned ones
+ * first, the latest on top, then the ones ready to claim, then the ones still to do), "Visa alla" for
+ * the rest, a pin button that moves a challenge to the top here and shows it on the pass screen, and Hämta on a done challenge, which gives its minutes (Lovable prompt 13). Done
  * challenges from an earlier day or week that can still be claimed are listed above.
  */
 export function ChallengeList({
@@ -62,7 +62,7 @@ export function ChallengeList({
           <Trophy className="h-4 w-4 text-primary" aria-hidden="true" />
           Utmaningar
         </h2>
-        <p className="text-xs text-muted-foreground">Fäst dem du vill se under passet</p>
+        <p className="text-xs text-muted-foreground">Fästa visas överst och under passet</p>
       </div>
       {!ready && !loading && challenges.length > 0 && <p className="text-xs text-muted-foreground">{NOT_READY}</p>}
       {earlier.length > 0 && onClaim && (
@@ -89,10 +89,11 @@ export function ChallengeList({
         <p className="rounded-2xl border border-dashed border-border p-5 text-center text-sm text-muted-foreground">Inga utmaningar just nu.</p>
       ) : (
         groupByPeriod(challenges).map((group) => {
-          const ordered = orderForList(group.challenges);
+          const ordered = orderForList(group.challenges, pinned);
           const open = expanded[group.period] ?? false;
-          const shown = open ? ordered : ordered.slice(0, CHALLENGES_SHOWN);
-          const hidden = ordered.length - CHALLENGES_SHOWN;
+          const collapsed = collapsedList(ordered, pinned);
+          const shown = open ? ordered : collapsed;
+          const hidden = ordered.length - collapsed.length;
           return (
             <div key={group.period} className="space-y-2">
               <h3 id={`challenges-${group.period}`} className="px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
@@ -295,7 +296,7 @@ function ChallengeRow({
           <button
             type="button"
             aria-pressed={pinned}
-            aria-label={pinned ? `Lossa ${challenge.title} från passet` : `Fäst ${challenge.title} i passet`}
+            aria-label={pinned ? `Lossa ${challenge.title}` : `Fäst ${challenge.title}`}
             onClick={() => onTogglePin(challenge.id)}
             className={cn(
               "-mr-2 -mt-1.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors",
