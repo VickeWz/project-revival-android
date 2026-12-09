@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   challenges: [] as unknown[],
   refreshChallenges: vi.fn(),
   startPassLive: vi.fn(),
+  preparePassLive: vi.fn(),
   updatePassLive: vi.fn(),
   endPassLive: vi.fn(),
   onEndRequested: undefined as undefined | ((sessionId: string | undefined) => void),
@@ -52,6 +53,8 @@ vi.mock('@/services/passTracking', () => ({
 }));
 vi.mock('@/services/passLive', () => ({
   startPassLive: mocks.startPassLive,
+  preparePassLive: mocks.preparePassLive,
+  passLiveHelp: (status: string) => (status === 'shown' ? null : { text: 'Tillåt notiser för GameRun', allow: status === 'off' }),
   updatePassLive: mocks.updatePassLive,
   endPassLive: mocks.endPassLive,
   loadBalance: async () => 10,
@@ -389,6 +392,18 @@ it('shows the pass on the lock screen and ends it from there', async () => {
   await screen.findByText('Bra jobbat!');
   expect(mocks.rpc).toHaveBeenCalledTimes(1);
   expect(mocks.endPassLive).toHaveBeenCalledWith(id, { minutes: 1, balance: 11 });
+});
+
+it('says when the pass is not on the lock screen and asks for notifications again', async () => {
+  mocks.startPassLive.mockResolvedValueOnce('off');
+  await startPass();
+  expect(await screen.findByText('Passet syns inte på låsskärmen')).toBeInTheDocument();
+  expect(mocks.preparePassLive).toHaveBeenCalledWith(false);
+  mocks.startPassLive.mockResolvedValueOnce('shown');
+  fireEvent.click(screen.getByRole('button', { name: 'Tillåt notiser' }));
+  await waitFor(() => expect(mocks.preparePassLive).toHaveBeenCalledWith(true));
+  await waitFor(() => expect(screen.queryByText('Passet syns inte på låsskärmen')).not.toBeInTheDocument());
+  expect(mocks.startPassLive).toHaveBeenCalledTimes(2);
 });
 
 it('keeps a pass running when the screen closes and continues it when it opens again', async () => {

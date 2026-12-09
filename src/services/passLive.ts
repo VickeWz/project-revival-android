@@ -1,5 +1,6 @@
 import { Capacitor, registerPlugin, type PluginListenerHandle } from "@capacitor/core";
 import { supabase } from "@/integrations/supabase/client";
+import { notificationPermission, requestNotificationPermission } from "@/services/localNotifications";
 
 /**
  * The running pass on the phone's lock screen: a Live Activity on iPhone (iOS 16.2+, needs the
@@ -31,6 +32,33 @@ interface PassLivePlugin {
 
 const plugin = registerPlugin<PassLivePlugin>("GameRunMotion");
 const native = () => ["ios", "android"].includes(Capacitor.getPlatform()) && Capacitor.isPluginAvailable("GameRunMotion");
+
+/**
+ * Android 13 and later show the pass on the lock screen only when GameRun may post notifications, so a
+ * pass asks for that the first time (`force`: ask again, after the child tapped "Tillåt notiser"). An
+ * iPhone needs no permission for a Live Activity. Never throws.
+ */
+export async function preparePassLive(force = false): Promise<void> {
+  if (!native() || Capacitor.getPlatform() !== "android") return;
+  try {
+    if (force || (await notificationPermission()) === "prompt") await requestNotificationPermission();
+  } catch {
+    // The pass runs either way.
+  }
+}
+
+/** What to tell the child when the pass is not on the lock screen; null when it is (or on the web). */
+export function passLiveHelp(status: PassLiveStatus, platform = Capacitor.getPlatform()): { text: string; allow: boolean } | null {
+  if (status === "shown" || !["ios", "android"].includes(platform)) return null;
+  if (status === "off") {
+    return platform === "android"
+      ? { text: "Tillåt notiser för GameRun så visas tiden, minuterna och Avsluta pass på låsskärmen. Går det inte: Inställningar → Appar → GameRun → Aviseringar.", allow: true }
+      : { text: "Slå på Live-aktiviteter för GameRun i Inställningar → GameRun så visas passet på låsskärmen.", allow: false };
+  }
+  return platform === "android"
+    ? { text: "Den här versionen av GameRun kan inte visa passet på låsskärmen. Installera den senaste versionen av appen.", allow: false }
+    : { text: "Den här versionen av GameRun kan inte visa passet på låsskärmen. Det kräver iOS 16.2 eller senare och den senaste versionen av appen.", allow: false };
+}
 
 /** Shows the pass on the lock screen. Never throws: an app build without it just has no lock screen pass. */
 export async function startPassLive(options: PassLiveStart): Promise<PassLiveStatus> {

@@ -14,7 +14,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { markMovedToday } from "@/lib/notifications";
 import { healthKitService } from "@/services/healthKit";
 import { startPassDistance, stopPassDistance, watchPassData, watchPassDistance, type PassGpsResult, type PassGpsStatus } from "@/services/passTracking";
-import { endPassLive, loadBalance, onPassEndRequested, startPassLive, updatePassLive } from "@/services/passLive";
+import { endPassLive, loadBalance, onPassEndRequested, passLiveHelp, preparePassLive, startPassLive, updatePassLive, type PassLiveStatus } from "@/services/passLive";
 import { clearActivePass, loadActivePass, saveActivePass } from "@/lib/active-pass";
 import { addStepSample, fastStepsByDay, MAX_PASS_KMH, movingTooFast, recordFastSteps, stepsInStretches, type FastStretch, type StepSample } from "@/lib/pass-speed";
 import { supabase } from "@/integrations/supabase/client";
@@ -131,6 +131,8 @@ export default function Pass() {
   const [lockedLevel, setLockedLevel] = useState<Level | null>(null);
   const [taskSettingsVersion, setTaskSettingsVersion] = useState(0);
   const [gps, setGps] = useState<{ status: PassGpsStatus | "starting"; meters: number | null }>({ status: "starting", meters: null });
+  /** Whether the running pass is on the phone's lock screen (null until the phone has answered). */
+  const [liveStatus, setLiveStatus] = useState<PassLiveStatus | null>(null);
   /** Stretches of the running pass covered faster than 25 km/h (from the GPS). */
   const [fastStretches, setFastStretches] = useState<FastStretch[]>([]);
   /** The running pass's step readings over time, to tell which steps fell in a fast stretch. */
@@ -303,6 +305,25 @@ export default function Pass() {
     );
   }, [isActive, session, saving]);
 
+  // The pass on the lock screen, with the balance once it is read. On Android it first asks for
+  // notifications (needed there for the lock screen); `force` asks again after "Tillåt notiser".
+  const showOnLockScreen = useCallback(async (id: string, startTime: Date, force = false) => {
+    await preparePassLive(force);
+    const [status, balance] = await Promise.all([
+      startPassLive({
+        sessionId: id,
+        startedAt: startTime.getTime(),
+        balance: null,
+        stepsPerMinute: formula.stepsPerMinute,
+        minutesPerKm: formula.minutesPerKm,
+      }),
+      profile ? loadBalance(profile.id) : Promise.resolve(null),
+    ]);
+    if (passIdRef.current !== id) return;
+    setLiveStatus(status);
+    if (status === "shown" && balance !== null) await updatePassLive(id, { balance });
+  }, [formula.stepsPerMinute, formula.minutesPerKm, profile]);
+
   // Runs a pass: a new one, or one that was running when this screen (or GameRun) was closed.
   const beginPass = useCallback((id: string, startTime: Date) => {
     passIdRef.current = id;
@@ -312,20 +333,8 @@ export default function Pass() {
     endTimeRef.current = null;
     endGpsRef.current = null;
     setGps({ status: "starting", meters: null });
-    // The pass on the lock screen, with the balance once it is read.
-    void (async () => {
-      const [status, balance] = await Promise.all([
-        startPassLive({
-          sessionId: id,
-          startedAt: startTime.getTime(),
-          balance: null,
-          stepsPerMinute: formula.stepsPerMinute,
-          minutesPerKm: formula.minutesPerKm,
-        }),
-        profile ? loadBalance(profile.id) : Promise.resolve(null),
-      ]);
-      if (status === "shown" && balance !== null && passIdRef.current === id) await updatePassLive(id, { balance });
-    })();
+    setLiveStatus(null);
+    void showOnLockScreen(id, startTime);
     // GPS starts alongside (it may ask for location first); the pass runs either way. A pass that is
     // continued gets the distance the phone saved for it.
     void startPassDistance(id).then((status) => {
@@ -337,7 +346,7 @@ export default function Pass() {
     setElapsedSeconds(Math.max(0, Math.floor((Date.now() - startTime.getTime()) / 1000)));
     setIsActive(true);
     setView("active");
-  }, [formula.stepsPerMinute, formula.minutesPerKm, profile]);
+  }, [showOnLockScreen]);
 
   // A pass that was running when GameRun or this screen was closed goes on where it was.
   const resumedRef = useRef(false);
@@ -533,6 +542,22 @@ export default function Pass() {
               </span>
             </p>
           )}
+
+          {liveStatus && session && (() => {
+            const help = passLiveHelp(liveStatus);
+            if (!help) return null;
+            return (
+              <div role="status" className="mt-6 rounded-2xl border border-border bg-muted p-4 text-left text-sm">
+                <p className="font-semibold text-foreground">Passet syns inte på låsskärmen</p>
+                <p className="mt-1 text-muted-foreground">{help.text}</p>
+                {help.allow && (
+                  <Button variant="outline" className="mt-3 h-10" onClick={() => void showOnLockScreen(session.id, session.startTime, true)}>
+                    Tillåt notiser
+                  </Button>
+                )}
+              </div>
+            );
+          })()}
 
           {gps.status === "running" || gps.status === "starting" ? (
             <section className="card-metal mt-8 rounded-3xl p-6 text-center">
