@@ -199,15 +199,15 @@ public class GameRunMotionPlugin extends Plugin implements SensorEventListener {
     @PluginMethod
     public void startLive(PluginCall call) {
         String id = call.getString("sessionId");
-        Double started = call.getDouble("startedAt");
-        if (id == null || id.isEmpty() || id.length() > 64 || started == null) {
+        long started = PassLiveText.millis(call.getData().opt("startedAt"));
+        if (id == null || id.isEmpty() || id.length() > 64 || started <= 0) {
             call.reject("Okänt pass.");
             return;
         }
         PassLive.start(
             getContext(),
             id,
-            started.longValue(),
+            started,
             call.getInt("balance", -1),
             call.getInt("stepsPerMinute", 200),
             call.getInt("minutesPerKm", 0)

@@ -49,4 +49,16 @@ public class PassLiveTextTest {
         assertEquals("10 steg\nIngen GPS: stegen räknas som vardagssteg.", PassLiveText.running(0, 10, -1, 45)[2]);
         assertArrayEquals(new String[] { "Bra jobbat! +12 min skärmtid", "Du har 57 min skärmtid." }, PassLiveText.saved(12, 57));
     }
+
+    @Test
+    public void readsTheStartTimeWhateverKindOfNumberItArrivesAs() {
+        // A start time in milliseconds is too big for an int, so Capacitor hands it over as a Long.
+        assertEquals(1_765_300_000_000L, PassLiveText.millis(1_765_300_000_000L));
+        assertEquals(1_765_300_000_000L, PassLiveText.millis(1.7653e12));
+        assertEquals(1_000L, PassLiveText.millis(1_000));
+        assertEquals(-1L, PassLiveText.millis(null));
+        assertEquals(-1L, PassLiveText.millis("1765300000000"));
+        assertEquals(-1L, PassLiveText.millis(0));
+        assertEquals(-1L, PassLiveText.millis(Double.NaN));
+    }
 }

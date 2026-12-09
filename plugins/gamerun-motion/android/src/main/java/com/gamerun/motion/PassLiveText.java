@@ -20,6 +20,17 @@ final class PassLiveText {
 
     private PassLiveText() {}
 
+    /**
+     * A time in milliseconds from the app, or -1. Capacitor hands a number this big over as a Long, which
+     * PluginCall.getDouble does not read (it returned null, and every pass was refused as unknown).
+     */
+    static long millis(Object raw) {
+        if (!(raw instanceof Number)) return -1;
+        double value = ((Number) raw).doubleValue();
+        if (!(value > 0) || Double.isInfinite(value)) return -1;
+        return (long) value;
+    }
+
     /** Whole minutes the pass has earned so far; 0 without GPS (meters below 0). */
     static int minutes(long steps, double gpsMeters, int stepsPerMinute, int minutesPerKm) {
         if (!(gpsMeters >= 0) || Double.isInfinite(gpsMeters) || stepsPerMinute <= 0) return 0;
