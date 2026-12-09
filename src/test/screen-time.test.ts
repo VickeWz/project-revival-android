@@ -16,7 +16,7 @@ describe('earned time activation', () => {
     const { bridge, redeem, session } = setup();
     const result = await activateEarnedTime(bridge, redeem, id, 5);
     expect(redeem).toHaveBeenCalledWith(id, device, 5);
-    expect(bridge.activate).toHaveBeenCalledWith({ sessionId: id, expiresAt: Date.parse(session.expires_at) });
+    expect(bridge.activate).toHaveBeenCalledWith({ sessionId: id, expiresAt: Date.parse(session.expires_at), balance: session.balance_after });
     expect(result.balance_after).toBe(10);
   });
   it('never redeems before authorization and selected apps exist', async () => {

@@ -61,7 +61,8 @@ export function lockReady(status: LockStatus): boolean {
 
 export interface ActivationBridge {
   status(): Promise<LockStatus & { deviceId: string }>;
-  activate(options: { sessionId: string; expiresAt: number }): Promise<unknown>;
+  /** `balance` (the balance after) is shown with the unlock on the lock screen (Android). */
+  activate(options: { sessionId: string; expiresAt: number; balance?: number }): Promise<unknown>;
 }
 
 // Keep the same ID after any failure. The database debit and iOS scheduling
@@ -84,6 +85,6 @@ export async function activateEarnedTime(
     throw new Error('Aktiveringen matchar inte den här telefonen.');
   }
   if (Date.parse(session.expires_at) <= Date.now()) throw new Error('Tidsfönstret har löpt ut.');
-  await bridge.activate({ sessionId: session.id, expiresAt: Date.parse(session.expires_at) });
+  await bridge.activate({ sessionId: session.id, expiresAt: Date.parse(session.expires_at), balance: session.balance_after });
   return session;
 }

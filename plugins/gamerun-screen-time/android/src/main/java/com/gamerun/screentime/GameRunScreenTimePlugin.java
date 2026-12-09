@@ -39,6 +39,7 @@ public class GameRunScreenTimePlugin extends Plugin {
     @Override
     public void load() {
         state = new ScreenTimeState(getContext());
+        instance = this;
     }
 
     private boolean serviceOn() {
@@ -474,6 +475,9 @@ public class GameRunScreenTimePlugin extends Plugin {
         // The blocker service locks again by itself at `end`, also when GameRun is closed.
         state.startWindow(id, end);
         GameRunBlockerService.refresh();
+        // The unlock on the lock screen, with the balance after it when the app sends it.
+        Object balance = call.getData().opt("balance");
+        UnlockLive.started(getContext(), id, now, end, balance instanceof Number ? ((Number) balance).intValue() : -1);
         call.resolve(payload());
     }
 
@@ -489,7 +493,19 @@ public class GameRunScreenTimePlugin extends Plugin {
         if (ScreenTimeState.isUuid(id) && id.equals(state.sessionId()) && state.unlocked(now)) {
             state.endWindow(now);
             GameRunBlockerService.refresh();
+            UnlockLive.cancel(getContext());
         }
         call.resolve(payload());
+    }
+
+    private static volatile GameRunScreenTimePlugin instance;
+
+    /** "Avsluta och lås" on the lock screen ended an unlock: tell the app so the minutes come back now. */
+    static void unlockEnded(String sessionId) {
+        GameRunScreenTimePlugin plugin = instance;
+        if (plugin == null) return;
+        JSObject data = new JSObject();
+        data.put("sessionId", sessionId);
+        plugin.notifyListeners("unlockEnded", data, true);
     }
 }

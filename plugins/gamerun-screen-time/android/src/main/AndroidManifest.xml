@@ -6,6 +6,10 @@
         android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
 
+    <!-- The running unlock on the lock screen; Android 16 shows it as a "Live update" with this. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+
     <!-- The app picker lists apps on the home screen; the lock never blocks home screens. -->
     <queries>
         <intent>
@@ -22,6 +26,15 @@
     </queries>
 
     <application>
+        <!-- "Avsluta och lås" on the lock screen: ends the running unlock without opening GameRun. -->
+        <receiver
+            android:name="com.gamerun.screentime.UnlockEndReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.gamerun.screentime.END_UNLOCK" />
+            </intent-filter>
+        </receiver>
+
         <!-- The lock itself. Turned on under Settings → Accessibility; reads which app is in front only. -->
         <service
             android:name="com.gamerun.screentime.GameRunBlockerService"

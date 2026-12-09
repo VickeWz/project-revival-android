@@ -157,7 +157,9 @@ final class PassLive {
             .setUsesChronometer(true)
             .setCategory(Notification.CATEGORY_PROGRESS);
         // Android 16 shows a "Live update" at the top of the lock screen and as a chip in the status bar.
-        builder.getExtras().putBoolean("android.requestPromotedOngoing", true);
+        if (android.os.Build.VERSION.SDK_INT >= 36) {
+            builder.setRequestPromotedOngoing(true).setShortCriticalText(minutes > 0 ? "+" + minutes + " min" : "Pass");
+        }
         PendingIntent open = openApp(context, null, 2);
         if (open != null) builder.setContentIntent(open);
         PendingIntent end = openApp(context, sessionId, 3);

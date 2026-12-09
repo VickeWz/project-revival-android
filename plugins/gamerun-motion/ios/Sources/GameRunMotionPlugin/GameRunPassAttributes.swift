@@ -4,7 +4,9 @@ import ActivityKit
 #endif
 
 // Shared by the app (this plugin) and the GameRunPassWidget extension: add this file to the
-// extension's target too (docs/iphone-live-activity.md). Both must have the same type and fields.
+// extension's target too (docs/iphone-live-activity.md). Both must have the same types and fields.
+// Two Live Activities: a movement pass (GameRunPassAttributes) and unlocked screen time
+// (GameRunUnlockAttributes).
 
 #if canImport(ActivityKit)
 /// The running pass on the lock screen and in the Dynamic Island.
@@ -41,6 +43,31 @@ public struct GameRunPassAttributes: ActivityAttributes {
         self.startedAt = startedAt
     }
 }
+
+/// Unlocked screen time on the lock screen: the time left counts down by itself until `expiresAt`.
+@available(iOS 16.1, *)
+public struct GameRunUnlockAttributes: ActivityAttributes {
+    public struct ContentState: Codable, Hashable {
+        public var expiresAt: Date
+        /// The balance after the unlock; -1 when unknown.
+        public var balance: Int
+
+        public init(expiresAt: Date, balance: Int) {
+            self.expiresAt = expiresAt
+            self.balance = balance
+        }
+    }
+
+    public var sessionId: String
+    public var startedAt: Date
+    public var minutes: Int
+
+    public init(sessionId: String, startedAt: Date, minutes: Int) {
+        self.sessionId = sessionId
+        self.startedAt = startedAt
+        self.minutes = minutes
+    }
+}
 #endif
 
 /// Numbers as the app writes them (src/lib/pass-metrics.ts), so the lock screen matches the pass screen.
@@ -61,6 +88,24 @@ public enum PassLiveFormat {
         formatter.numberStyle = .decimal
         formatter.groupingSeparator = "\u{00A0}"
         return formatter.string(from: NSNumber(value: max(0, steps))) ?? "\(max(0, steps))"
+    }
+
+    /// The link behind "Avsluta och lås": opens GameRun, which ends the unlock and gives back the minutes.
+    public static func unlockEndURL(_ sessionId: String) -> URL {
+        var components = URLComponents()
+        components.scheme = "gamerun"
+        components.host = "skarmtid"
+        components.path = "/avsluta"
+        components.queryItems = [URLQueryItem(name: "id", value: sessionId)]
+        return components.url ?? URL(string: "gamerun://skarmtid/avsluta")!
+    }
+
+    /// "18:45".
+    public static func clock(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "sv_SE")
+        formatter.dateFormat = "HH:mm"
+        return formatter.string(from: date)
     }
 
     /// The link behind "Avsluta pass": opens GameRun, which ends and saves the pass.

@@ -1,6 +1,7 @@
 import Capacitor
 import CoreLocation
 import CoreMotion
+import UIKit
 
 @objc(GameRunMotionPlugin)
 public class GameRunMotionPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate {
@@ -14,7 +15,9 @@ public class GameRunMotionPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManager
         CAPPluginMethod(name: "stopDistance", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "startLive", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "updateLive", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "endLive", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "endLive", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "startUnlockLive", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "endUnlockLive", returnType: CAPPluginReturnPromise)
     ]
     private let pedometer = CMPedometer()
     private var sessionId: String?
@@ -27,22 +30,32 @@ public class GameRunMotionPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManager
 
     // The running pass on the lock screen (Live Activity, PassLiveActivity.swift).
     private let live = PassLiveController()
+    // Unlocked screen time on the lock screen.
+    private let unlockLive = UnlockLiveController()
 
     public override func load() {
         // "Avsluta pass" on the lock screen opens gamerun://pass/avsluta?id=…
         NotificationCenter.default.addObserver(self, selector: #selector(openedURL(_:)), name: .capacitorOpenURL, object: nil)
-        // A pass left on the lock screen by an app that was closed during the pass.
-        DispatchQueue.main.async { PassLiveController.endAll(except: nil) }
+        NotificationCenter.default.addObserver(self, selector: #selector(wentToBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
+        // A pass left on the lock screen by an app that was closed during the pass, and unlocks whose time is up.
+        DispatchQueue.main.async {
+            PassLiveController.endAll(except: nil)
+            UnlockLiveController.endExpired()
+        }
+    }
+
+    @objc private func wentToBackground() {
+        unlockLive.appWentToBackground()
     }
 
     @objc private func openedURL(_ notification: Notification) {
         guard let object = notification.object as? [String: Any?],
               let url = object["url"] as? URL,
-              url.scheme == "gamerun", url.host == "pass", url.path == "/avsluta" else { return }
+              url.scheme == "gamerun", url.path == "/avsluta", url.host == "pass" || url.host == "skarmtid" else { return }
         let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "id" })?.value
         var data: [String: Any] = [:]
         if let id = id { data["sessionId"] = id }
-        notifyListeners("passEndRequested", data: data, retainUntilConsumed: true)
+        notifyListeners(url.host == "pass" ? "passEndRequested" : "unlockEndRequested", data: data, retainUntilConsumed: true)
     }
 
     /// Shows the running pass on the lock screen. Resolves { status: "shown" | "off" | "unavailable" }.
@@ -62,6 +75,34 @@ public class GameRunMotionPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManager
             )
             if status == "shown", id == self.distanceSession { self.live.moved(id: id, meters: self.gps.meters) }
             call.resolve(["status": status])
+        }
+    }
+
+    /// Shows unlocked screen time on the lock screen (iOS 16.2+). Resolves { status }.
+    @objc func startUnlockLive(_ call: CAPPluginCall) {
+        guard let id = call.getString("sessionId"), !id.isEmpty, id.count <= 64,
+              let expires = call.getDouble("expiresAt") else {
+            call.reject("Okänd upplåsning.")
+            return
+        }
+        let started = call.getDouble("startedAt") ?? Date().timeIntervalSince1970 * 1000
+        DispatchQueue.main.async {
+            let status = self.unlockLive.start(
+                id: id,
+                startedAt: Date(timeIntervalSince1970: started / 1000),
+                expiresAt: Date(timeIntervalSince1970: expires / 1000),
+                minutes: call.getInt("minutes") ?? 0,
+                balance: call.getInt("balance") ?? -1
+            )
+            call.resolve(["status": status])
+        }
+    }
+
+    /// The unlock ended: it leaves the lock screen at once. Without an id, every unlock shown does.
+    @objc func endUnlockLive(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            self.unlockLive.end(id: call.getString("sessionId"))
+            call.resolve()
         }
     }
 

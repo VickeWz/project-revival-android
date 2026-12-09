@@ -1,4 +1,16 @@
-# Passet på låsskärmen (iPhone)
+# Pass och skärmtid på låsskärmen (iPhone)
+
+GameRun visar två Live Activities. Båda ritas av samma tillägg, så stegen nedan görs en gång:
+
+- **Skärmtid:** när barnet har låst upp appar med sin skärmtid.
+  - Visar tiden som är kvar (räknar ner av sig själv), när apparna låses, en stapel som töms, saldot och knappen **Avsluta och lås**.
+  - Ljust eller mörkt efter telefonens läge.
+  - När GameRun lämnas avslutar appen aktiviteten med borttagning vid sluttiden. Den ligger alltså kvar på låsskärmen till dess och försvinner av sig själv, också om GameRun stängs.
+  - **Avsluta och lås** öppnar GameRun, som låser apparna och lägger tillbaka minuterna som var kvar.
+  - Avslutas skärmtiden i appen försvinner aktiviteten direkt.
+  - Begränsning: när GameRun ligger i bakgrunden visas skärmtiden bara på låsskärmen, inte i Dynamic Island. Annars skulle den bli kvar efter sluttiden om GameRun inte körs. Apple låter bara en server ta bort en aktiv Live Activity när appen inte körs.
+- **Pass:** se nedan.
+
 
 När barnet startar ett pass visas det på låsskärmen och i Dynamic Island som en Live Activity:
 
@@ -16,7 +28,7 @@ Koden finns i GameRunMotion-pluginen:
 
 - `ios/Sources/GameRunMotionPlugin/PassLiveActivity.swift`: startar, uppdaterar och avslutar.
 - `ios/Sources/GameRunMotionPlugin/GameRunPassAttributes.swift`: vad som visas. Delas med tillägget.
-- `ios/LiveActivity/GameRunPassWidget.swift`: hur det ser ut.
+- `ios/LiveActivity/GameRunPassWidget.swift`: hur båda ser ut, i ljust och mörkt läge.
 
 Det kräver iOS 16.2 eller senare och ett Widget-tillägg i Xcode. Utan tillägget fungerar passet som förut, bara utan låsskärmen. Koden är **inte verifierad på iPhone** här, eftersom den inte går att bygga utan Xcode.
 
@@ -26,7 +38,7 @@ Det kräver iOS 16.2 eller senare och ett Widget-tillägg i Xcode. Utan tillägg
 npm run ios
 ```
 
-Det sätter `NSSupportsLiveActivities` = YES och länken `gamerun://` i appens Info. Länken behövs för **Avsluta pass**.
+Det sätter `NSSupportsLiveActivities` = YES och länken `gamerun://` i appens Info. Länken behövs för **Avsluta pass** och **Avsluta och lås**.
 
 ## 2. Lägg till tillägget i Xcode
 
@@ -51,6 +63,8 @@ Det sätter `NSSupportsLiveActivities` = YES och länken `gamerun://` i appens I
 1. Starta ett pass och lås telefonen. Passet ska synas på låsskärmen med tiden som går.
 2. Gå en bit. Steg, sträcka och minuter ska uppdateras inom några sekunder.
 3. Tryck på **Avsluta pass**. Lås upp, så öppnas GameRun och passet sparas. Låsskärmen visar resultatet.
+4. Lås upp appar med skärmtid på Hem och lås telefonen. Tiden som är kvar ska räkna ner på låsskärmen.
+5. Tryck på **Avsluta och lås**. GameRun öppnas, apparna låses och minuterna som var kvar kommer tillbaka. Låt en annan upplåsning gå ut i stället: den ska försvinna från låsskärmen vid sluttiden.
 
 **Om ingenting visas:**
 

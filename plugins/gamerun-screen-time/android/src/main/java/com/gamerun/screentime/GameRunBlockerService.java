@@ -59,6 +59,7 @@ public class GameRunBlockerService extends AccessibilityService {
      * at every hour unless GameRun opened Settings itself, behind the parent code.
      */
 
+    private static final long LIVE_REFRESH_MS = 30_000;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable recheck = this::evaluate;
     private final Map<String, Boolean> activityCache = new HashMap<>();
@@ -203,6 +204,9 @@ public class GameRunBlockerService extends AccessibilityService {
             }
         }
         announceLockTime(rules, now, sent);
+        // The unlock on the lock screen: refreshed every 30 seconds while it runs, gone when it ends.
+        UnlockLive.sync(this, state.sessionId(), state.expiresAt(), now);
+        if (state.unlocked(now)) next = Math.min(next, now + LIVE_REFRESH_MS);
         handler.postDelayed(recheck, Math.max(1_000, next - now));
     }
 

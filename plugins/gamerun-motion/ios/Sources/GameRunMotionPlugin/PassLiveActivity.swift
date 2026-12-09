@@ -198,3 +198,101 @@ struct PassLiveState {
     }
     #endif
 }
+
+/// Unlocked screen time as a Live Activity (iOS 16.2+). The countdown and the progress bar move by
+/// themselves (Text and ProgressView with a timer interval), so nothing has to run during the unlock.
+/// When GameRun goes to the background the activity is ended with its removal set to the unlock's end:
+/// it stays on the lock screen until then and disappears by itself, also if GameRun is closed.
+final class UnlockLiveController {
+    private var activity: AnyObject?
+    private var sessionId: String?
+    private var expiresAt = Date.distantPast
+
+    /// "shown", "off", "unavailable" or "ended" (the time is already up).
+    func start(id: String, startedAt: Date, expiresAt: Date, minutes: Int, balance: Int) -> String {
+        guard expiresAt > Date() else {
+            end(id: nil)
+            return "ended"
+        }
+        #if canImport(ActivityKit)
+        if #available(iOS 16.2, *) {
+            guard PassLiveController.extensionInstalled else { return "unavailable" }
+            let state = GameRunUnlockAttributes.ContentState(expiresAt: expiresAt, balance: balance)
+            // The same unlock is shown already (also after GameRun came back): only a new balance changes it.
+            if let current = activity as? Activity<GameRunUnlockAttributes>, sessionId == id {
+                if current.activityState == .active, current.content.state != state {
+                    Task { await current.update(ActivityContent(state: state, staleDate: expiresAt)) }
+                }
+                return "shown"
+            }
+            if let existing = Activity<GameRunUnlockAttributes>.activities.first(where: { $0.attributes.sessionId == id }) {
+                activity = existing
+                sessionId = id
+                self.expiresAt = expiresAt
+                return "shown"
+            }
+            guard ActivityAuthorizationInfo().areActivitiesEnabled else { return "off" }
+            end(id: nil)
+            do {
+                activity = try Activity<GameRunUnlockAttributes>.request(
+                    attributes: GameRunUnlockAttributes(sessionId: id, startedAt: min(startedAt, Date()), minutes: max(1, minutes)),
+                    content: ActivityContent(state: state, staleDate: expiresAt),
+                    pushType: nil
+                )
+                sessionId = id
+                self.expiresAt = expiresAt
+                return "shown"
+            } catch {
+                return "unavailable"
+            }
+        }
+        #endif
+        return "unavailable"
+    }
+
+    /// The unlock ended (early, or its time is up): away at once. nil ends every unlock shown.
+    func end(id: String?) {
+        if let id = id, let current = sessionId, id != current { return }
+        #if canImport(ActivityKit)
+        if #available(iOS 16.2, *) {
+            var targets: [Activity<GameRunUnlockAttributes>] = Activity<GameRunUnlockAttributes>.activities
+                .filter { id == nil || $0.attributes.sessionId == id }
+            if let held = activity as? Activity<GameRunUnlockAttributes>, !targets.contains(where: { $0.id == held.id }) {
+                targets.append(held)
+            }
+            for target in targets {
+                Task { await target.end(nil, dismissalPolicy: .immediate) }
+            }
+        }
+        #endif
+        activity = nil
+        sessionId = nil
+    }
+
+    /// GameRun goes to the background: from now on nothing updates it, so it is ended with its removal
+    /// at the end time (at most four hours ahead, Apple's limit; unlocks are at most three).
+    func appWentToBackground() {
+        #if canImport(ActivityKit)
+        if #available(iOS 16.2, *) {
+            let now = Date()
+            for target in Activity<GameRunUnlockAttributes>.activities where target.activityState == .active {
+                let ends = target.content.state.expiresAt
+                let policy: ActivityUIDismissalPolicy = ends <= now ? .immediate : .after(min(ends, now.addingTimeInterval(4 * 3600)))
+                Task { await target.end(target.content, dismissalPolicy: policy) }
+            }
+        }
+        #endif
+    }
+
+    /// At start: unlocks whose time is up leave the lock screen.
+    static func endExpired() {
+        #if canImport(ActivityKit)
+        if #available(iOS 16.2, *) {
+            let now = Date()
+            for target in Activity<GameRunUnlockAttributes>.activities where target.content.state.expiresAt <= now {
+                Task { await target.end(nil, dismissalPolicy: .immediate) }
+            }
+        }
+        #endif
+    }
+}
