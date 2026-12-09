@@ -2,10 +2,21 @@ import { useState } from "react";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { useMovementFormula } from "@/hooks/useMovementFormula";
 import { missingInDatabase } from "@/lib/daily-screen-time";
-import { birthYearForAge, childAgeChoices } from "@/lib/movement-formula";
+import {
+  birthYearForAge,
+  childAgeChoices,
+  movementLevel,
+  settingsForLevel,
+} from "@/lib/movement-formula";
 import { cn } from "@/lib/utils";
 
 const NOT_READY = "Rörelseformeln är inte aktiverad i databasen än.";
@@ -34,8 +45,13 @@ export function ChildAgeRow({ childId, childName }: { childId: string; childName
     setSaving(next);
     setError("");
     try {
-      await save({ ...settings, birthYear: birthYearForAge(next) });
-      toast.success(`${childName} räknas som ${next} år`, { description: "Gäller steg och pass från nu." });
+      // Lättare and Svårare are numbers for an age, so they move with the new age; own numbers stay.
+      const level = movementLevel(settings);
+      const aged = { ...settings, birthYear: birthYearForAge(next) };
+      await save(level === "easier" || level === "harder" ? settingsForLevel(aged, level) : aged);
+      toast.success(`${childName} räknas som ${next} år`, {
+        description: "Gäller steg och pass från nu.",
+      });
       setOpen(false);
     } catch (e) {
       setError(missingInDatabase(e) ? NOT_READY : "Kunde inte spara. Försök igen.");
@@ -44,7 +60,13 @@ export function ChildAgeRow({ childId, childName }: { childId: string; childName
     }
   };
 
-  const text = loading ? "Laddar…" : loadError ? "Kunde inte hämta åldern" : age === null ? "Inte angiven" : `${age} år`;
+  const text = loading
+    ? "Laddar…"
+    : loadError
+      ? "Kunde inte hämta åldern"
+      : age === null
+        ? "Inte angiven"
+        : `${age} år`;
 
   return (
     <li>
@@ -64,12 +86,18 @@ export function ChildAgeRow({ childId, childName }: { childId: string; childName
         <span className="text-primary">Ändra</span>
       </Button>
 
-      <Dialog open={open} onOpenChange={(next) => { if (saving === null) setOpen(next); }}>
+      <Dialog
+        open={open}
+        onOpenChange={(next) => {
+          if (saving === null) setOpen(next);
+        }}
+      >
         <DialogContent className="max-w-sm border-border bg-card">
           <DialogHeader>
             <DialogTitle className="font-display">Hur gammal är {childName}?</DialogTitle>
             <DialogDescription>
-              Varje ålder från 8 till 18 år har sin egen rörelseformel. Äldre barn behöver fler steg för samma skärmtid.
+              Varje ålder från 8 till 18 år har sin egen rörelseformel. Äldre barn behöver fler steg
+              för samma skärmtid.
             </DialogDescription>
           </DialogHeader>
           <div role="radiogroup" aria-label="Ålder" className="grid grid-cols-5 gap-2">
@@ -89,12 +117,20 @@ export function ChildAgeRow({ childId, childName }: { childId: string; childName
                     selected ? "bg-primary text-primary-foreground" : "bg-muted text-foreground",
                   )}
                 >
-                  {saving === choice ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : choice}
+                  {saving === choice ? (
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  ) : (
+                    choice
+                  )}
                 </button>
               );
             })}
           </div>
-          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+          {error && (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          )}
         </DialogContent>
       </Dialog>
     </li>

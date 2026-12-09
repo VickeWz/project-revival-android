@@ -78,10 +78,15 @@ export const MIN_CHILD_AGE = 5;
 export const MAX_CHILD_AGE = 19;
 
 const stockholmYear = (now: Date) =>
-  Number(new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Stockholm", year: "numeric" }).format(now));
+  Number(
+    new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Stockholm", year: "numeric" }).format(now),
+  );
 
 /** Age this calendar year (Stockholm), from the birth year alone. */
-export function ageFromBirthYear(birthYear: number | null | undefined, now = new Date()): number | null {
+export function ageFromBirthYear(
+  birthYear: number | null | undefined,
+  now = new Date(),
+): number | null {
   if (typeof birthYear !== "number" || !Number.isInteger(birthYear)) return null;
   const age = stockholmYear(now) - birthYear;
   return age >= 0 && age <= 120 ? age : null;
@@ -108,7 +113,10 @@ export function formulaAge(age: number | null): number {
 }
 
 /** Each age's own formula: older children need more steps for a point and get fewer points per km. */
-export function formulaForAge(age: number | null): { stepsPerMinute: number; minutesPerKm: number } {
+export function formulaForAge(age: number | null): {
+  stepsPerMinute: number;
+  minutesPerKm: number;
+} {
   const year = formulaAge(age);
   return {
     stepsPerMinute: STEPS_BY_AGE[year - FORMULA_MIN_AGE] ?? STEPS_BY_AGE[0],
@@ -116,7 +124,10 @@ export function formulaForAge(age: number | null): { stepsPerMinute: number; min
   };
 }
 
-export function movementFormula(settings: MovementSettings | null | undefined, now = new Date()): MovementFormula {
+export function movementFormula(
+  settings: MovementSettings | null | undefined,
+  now = new Date(),
+): MovementFormula {
   const own = settings ?? EMPTY_MOVEMENT_SETTINGS;
   const age = ageFromBirthYear(own.birthYear, now);
   const standard = formulaForAge(age);
@@ -129,7 +140,9 @@ export function movementFormula(settings: MovementSettings | null | undefined, n
 }
 
 const wholeOrNull = (value: unknown, min: number, max: number) =>
-  typeof value === "number" && Number.isInteger(value) && value >= min && value <= max ? value : null;
+  typeof value === "number" && Number.isInteger(value) && value >= min && value <= max
+    ? value
+    : null;
 
 /** Reads a daily_screen_time_settings row; columns missing before Lovable prompt 7 read as null. */
 export function parseMovementSettings(row: unknown): MovementSettings {
@@ -156,27 +169,45 @@ const whole = (value: number | null | undefined) =>
  * still count as everyday steps. seconds is the pass's length; null skips the time check (live
  * readings during a pass arrive in real time).
  */
-export function verifiedPass(steps: number, gpsMeters: number | null, seconds: number | null): { steps: number; meters: number } {
+export function verifiedPass(
+  steps: number,
+  gpsMeters: number | null,
+  seconds: number | null,
+): { steps: number; meters: number } {
   if (gpsMeters === null || !Number.isFinite(gpsMeters)) return { steps: 0, meters: 0 };
   const counted = whole(steps);
   const time = seconds === null ? Infinity : whole(seconds);
   return {
-    steps: Math.min(counted, Math.floor(whole(gpsMeters) * MAX_STEPS_PER_GPS_METER), time * MAX_PASS_CADENCE),
+    steps: Math.min(
+      counted,
+      Math.floor(whole(gpsMeters) * MAX_STEPS_PER_GPS_METER),
+      time * MAX_PASS_CADENCE,
+    ),
     meters: Math.min(whole(gpsMeters), counted * MAX_GPS_METERS_PER_STEP, time * MAX_PASS_SPEED),
   };
 }
 
 /** A pass's points: stepsPerMinute steps give one point, and every km gives minutesPerKm points. */
-export function passPoints(formula: MovementFormula, pass: { steps: number; meters: number }): number {
+export function passPoints(
+  formula: MovementFormula,
+  pass: { steps: number; meters: number },
+): number {
   const spm = formula.stepsPerMinute;
   if (!(spm > 0)) return 0;
   // The same order of operations as the database, so both round alike.
-  return (whole(pass.steps) * 1000 + whole(pass.meters) * whole(formula.minutesPerKm) * spm) / (spm * 1000);
+  return (
+    (whole(pass.steps) * 1000 + whole(pass.meters) * whole(formula.minutesPerKm) * spm) /
+    (spm * 1000)
+  );
 }
 
-const GROWTH_STOP_MINUTES = PASS_SCALE_MINUTES * (2 ** (PASS_GROWTH_STOP_POINTS / PASS_DOUBLING_POINTS) - 1);
+const GROWTH_STOP_MINUTES =
+  PASS_SCALE_MINUTES * (2 ** (PASS_GROWTH_STOP_POINTS / PASS_DOUBLING_POINTS) - 1);
 // (80 / 40) × ln 2 × 4: the same number as the database's 8 × ln(2).
-const TOP_RATE = (PASS_SCALE_MINUTES / PASS_DOUBLING_POINTS) * Math.LN2 * 2 ** (PASS_GROWTH_STOP_POINTS / PASS_DOUBLING_POINTS);
+const TOP_RATE =
+  (PASS_SCALE_MINUTES / PASS_DOUBLING_POINTS) *
+  Math.LN2 *
+  2 ** (PASS_GROWTH_STOP_POINTS / PASS_DOUBLING_POINTS);
 
 /**
  * Screen time (not rounded) for a pass's points: 80 × (2^(points / 40) − 1), so every point is worth
@@ -185,14 +216,16 @@ const TOP_RATE = (PASS_SCALE_MINUTES / PASS_DOUBLING_POINTS) * Math.LN2 * 2 ** (
  */
 export function minutesForPoints(points: number): number {
   if (!(points > 0)) return 0;
-  if (points <= PASS_GROWTH_STOP_POINTS) return PASS_SCALE_MINUTES * (2 ** (points / PASS_DOUBLING_POINTS) - 1);
+  if (points <= PASS_GROWTH_STOP_POINTS)
+    return PASS_SCALE_MINUTES * (2 ** (points / PASS_DOUBLING_POINTS) - 1);
   return GROWTH_STOP_MINUTES + TOP_RATE * (points - PASS_GROWTH_STOP_POINTS);
 }
 
 /** The points a pass needs for the given minutes (the inverse of minutesForPoints). */
 export function pointsForMinutes(minutes: number): number {
   if (!(minutes > 0)) return 0;
-  if (minutes <= GROWTH_STOP_MINUTES) return PASS_DOUBLING_POINTS * Math.log2(minutes / PASS_SCALE_MINUTES + 1);
+  if (minutes <= GROWTH_STOP_MINUTES)
+    return PASS_DOUBLING_POINTS * Math.log2(minutes / PASS_SCALE_MINUTES + 1);
   return PASS_GROWTH_STOP_POINTS + (minutes - GROWTH_STOP_MINUTES) / TOP_RATE;
 }
 
@@ -204,12 +237,18 @@ export function passRate(points: number): number {
 const wholeMinutes = (minutes: number) => Math.floor(minutes + 1e-9);
 
 /** Whole minutes for a pass's confirmed steps and meters (like the database). */
-export function passMinutes(formula: MovementFormula, pass: { steps: number; meters: number }): number {
+export function passMinutes(
+  formula: MovementFormula,
+  pass: { steps: number; meters: number },
+): number {
   return wholeMinutes(minutesForPoints(passPoints(formula, pass)));
 }
 
 /** Live: how far the pass has come toward its next whole minute, and about how many steps are left. */
-export function nextPassMinute(formula: MovementFormula, pass: { steps: number; meters: number }): { share: number; steps: number } {
+export function nextPassMinute(
+  formula: MovementFormula,
+  pass: { steps: number; meters: number },
+): { share: number; steps: number } {
   const points = passPoints(formula, pass);
   const minutes = wholeMinutes(minutesForPoints(points));
   const from = pointsForMinutes(minutes);
@@ -224,12 +263,17 @@ export function exampleWalkMinutes(formula: MovementFormula, walkMinutes: number
 }
 
 /** Minutes from the day's other steps, up to the daily cap. */
-export function dailyStepMinutes(formula: MovementFormula, dailySteps: number, verifiedPassSteps = 0): number {
+export function dailyStepMinutes(
+  formula: MovementFormula,
+  dailySteps: number,
+  verifiedPassSteps = 0,
+): number {
   const other = Math.max(0, whole(dailySteps) - whole(verifiedPassSteps));
   return Math.min(formula.dailyStepsMaxMinutes, Math.floor(other / formula.stepsPerMinute));
 }
 
-export const describeSteps = (formula: MovementFormula) => `${formula.stepsPerMinute} steg = 1 poäng`;
+export const describeSteps = (formula: MovementFormula) =>
+  `${formula.stepsPerMinute} steg = 1 poäng`;
 
 export const describeKm = (formula: MovementFormula) =>
   formula.minutesPerKm > 0 ? `1 km = ${formula.minutesPerKm} poäng` : "Sträckan ger inga poäng";
@@ -240,6 +284,63 @@ export const describeExample = (formula: MovementFormula) =>
 
 export function describeDailyCap(formula: MovementFormula): string {
   if (formula.dailyStepsMaxMinutes <= 0) return "Steg utanför pass ger ingen tid";
-  if (formula.dailyStepsMaxMinutes >= NO_DAILY_STEPS_CAP) return "Steg utanför pass ger tid utan tak";
+  if (formula.dailyStepsMaxMinutes >= NO_DAILY_STEPS_CAP)
+    return "Steg utanför pass ger tid utan tak";
   return `Steg utanför pass ger högst ${formula.dailyStepsMaxMinutes} min per dag`;
 }
+
+/**
+ * The parent's simple choice for movement: Normal follows the child's age (no numbers saved); Lättare and
+ * Svårare save the age's numbers made easier or harder (fewer or more steps per point, one point more or
+ * less per km), worked out from the age when the parent chooses. Other saved numbers are "Anpassad".
+ */
+export type MovementLevel = "easier" | "normal" | "harder" | "custom";
+
+const roundTen = (value: number) => Math.round(value / 10) * 10;
+
+export function levelNumbers(
+  level: "easier" | "harder",
+  age: number | null,
+): { stepsPerMinute: number; minutesPerKm: number } {
+  const standard = formulaForAge(age);
+  return level === "easier"
+    ? {
+        stepsPerMinute: Math.max(50, roundTen(standard.stepsPerMinute * 0.75)),
+        minutesPerKm: Math.min(10, standard.minutesPerKm + 1),
+      }
+    : {
+        stepsPerMinute: Math.min(1000, roundTen(standard.stepsPerMinute * 1.3)),
+        minutesPerKm: Math.max(0, standard.minutesPerKm - 1),
+      };
+}
+
+export function movementLevel(settings: MovementSettings, now = new Date()): MovementLevel {
+  if (settings.stepsPerMinute === null && settings.minutesPerKm === null) return "normal";
+  const age = ageFromBirthYear(settings.birthYear, now);
+  for (const level of ["easier", "harder"] as const) {
+    const numbers = levelNumbers(level, age);
+    if (
+      settings.stepsPerMinute === numbers.stepsPerMinute &&
+      settings.minutesPerKm === numbers.minutesPerKm
+    )
+      return level;
+  }
+  return "custom";
+}
+
+/** The settings to save for a level; the birth year and the cap for everyday steps stay as they are. */
+export function settingsForLevel(
+  settings: MovementSettings,
+  level: "easier" | "normal" | "harder",
+  now = new Date(),
+): MovementSettings {
+  if (level === "normal") return { ...settings, stepsPerMinute: null, minutesPerKm: null };
+  return { ...settings, ...levelNumbers(level, ageFromBirthYear(settings.birthYear, now)) };
+}
+
+export const MOVEMENT_LEVEL_NAMES: Record<MovementLevel, string> = {
+  easier: "Lättare",
+  normal: "Normal",
+  harder: "Svårare",
+  custom: "Anpassad",
+};
