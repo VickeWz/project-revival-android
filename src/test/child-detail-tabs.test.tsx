@@ -100,6 +100,7 @@ const renderDetail = (id = child.id) =>
       onBack={vi.fn()}
       onGive={vi.fn()}
       onRemove={vi.fn()}
+      onDeleted={vi.fn()}
     />,
   );
 

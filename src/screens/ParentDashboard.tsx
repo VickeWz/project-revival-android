@@ -7,6 +7,7 @@ import { ChildSummaryCard } from "@/components/parent/ChildSummaryCard";
 import { GiveTimeDrawer } from "@/components/parent/GiveTimeDrawer";
 import { RequestCard } from "@/components/parent/RequestCard";
 import { ChildDetail } from "@/screens/parent/ChildDetail";
+import { genitive } from "@/lib/account";
 import { useAuth } from "@/hooks/useAuth";
 import { useParentOverview, type LinkedChild, type TimeRequest } from "@/hooks/useParentOverview";
 import { supabase } from "@/integrations/supabase/client";
@@ -117,6 +118,12 @@ export default function ParentDashboard() {
             onBack={() => navigate("/parent")}
             onGive={() => setGiveTo(selected)}
             onRemove={() => void remove(selected)}
+            onDeleted={() => {
+              toast.success(`${genitive(selected.name)} konto är raderat.`);
+              setChildren((prev) => prev.filter((c) => c.id !== selected.id));
+              setRequests((prev) => prev.filter((r) => r.childId !== selected.id));
+              navigate("/parent", { replace: true });
+            }}
           />
           {giveDrawer}
         </>

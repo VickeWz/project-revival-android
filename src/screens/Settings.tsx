@@ -1,128 +1,119 @@
 import { useEffect, useState } from "react";
-import { GameRunLogo } from "@/components/GameRunLogo";
-import { Clock, Heart, HelpCircle, LogOut, Shield, Sparkles, Target, User } from "lucide-react";
+import { ChevronRight, Plus } from "lucide-react";
 import { toast } from "sonner";
-import { Switch } from "@/components/ui/switch";
+import { Initial } from "@/components/Initial";
 import { AppScreen } from "@/components/layout/AppScreen";
-import { ActivityGoalModal } from "@/components/settings/ActivityGoalModal";
-import { NotificationSettings } from "@/components/settings/NotificationSettings";
+import { AccountGroup } from "@/components/settings/AccountGroup";
+import { DeleteAccount } from "@/components/settings/DeleteAccount";
+import {
+  AppFooter,
+  HelpGroup,
+  ProfileHeader,
+  SignOutButton,
+} from "@/components/settings/SettingsCommon";
 import { Group, Row } from "@/components/settings/SettingsList";
-import { WatchRow } from "@/components/settings/WatchSettings";
 import { useAuth } from "@/hooks/useAuth";
-import { useActivityGoal } from "@/hooks/useActivityGoal";
-import { useMovementFormula } from "@/hooks/useMovementFormula";
-import { describeKm, describeSteps } from "@/lib/movement-formula";
+import { supabase } from "@/integrations/supabase/client";
 import { useNavigate } from "@/lib/router-compat";
-import { healthKitService } from "@/services/healthKit";
-import { healthAccessHint, healthAppName } from "@/lib/platform";
+import Profile from "@/screens/Profile";
 
-/**
- * Health permission stays on the phone; the step goal is shared through the child's profile.
- */
+/** The parent's Inställningar: the account, the children, help, sign out and delete. A child gets Profil. */
 export default function Settings() {
+  const { profile } = useAuth();
+  if (profile?.role === "child") return <Profile />;
+  return <ParentSettings />;
+}
+
+function ParentSettings() {
   const navigate = useNavigate();
-  const { profile, signOut } = useAuth();
-  const isChild = profile?.role === "child";
-  const { dailyStepGoal, updateGoal, loading: goalLoading, error: goalError } = useActivityGoal();
-  const { formula } = useMovementFormula();
-  const [healthKitEnabled, setHealthKitEnabled] = useState(false);
-  const [isHealthKitAvailable] = useState(healthKitService.isAvailable());
-  const [goalModalOpen, setGoalModalOpen] = useState(false);
-
-  useEffect(() => {
-    if (isHealthKitAvailable) setHealthKitEnabled(localStorage.getItem("healthkit_enabled") === "true");
-  }, [isHealthKitAvailable]);
-
-  const handleSignOut = async () => {
-    await signOut();
-    navigate("/");
-  };
-
-  const handleHealthKitToggle = async (enabled: boolean) => {
-    if (!enabled) {
-      setHealthKitEnabled(false);
-      localStorage.setItem("healthkit_enabled", "false");
-      toast.success(`${healthAppName()} är avstängt`);
-      return;
-    }
-    try {
-      if (await healthKitService.requestAuthorization({ prompt: true })) {
-        setHealthKitEnabled(true);
-        localStorage.setItem("healthkit_enabled", "true");
-        toast.success(`Åtkomst till ${healthAppName()} begärd!`, { description: "Dina steg kan nu hämtas." });
-      } else {
-        toast.error(`Ingen åtkomst till ${healthAppName()}`, { description: healthAccessHint() });
-      }
-    } catch {
-      toast.error(`Kunde inte ansluta till ${healthAppName()}`, { description: "Försök igen eller kontrollera telefonens inställningar." });
-    }
-  };
+  const { user, profile, signOut } = useAuth();
+  const children = useLinkedChildren(profile?.id);
+  const name = profile?.display_name || "Förälder";
 
   return (
     <AppScreen
-      nav={isChild}
-      back={{ label: isChild ? "Profil" : "Översikt", onClick: () => navigate(isChild ? "/profile" : "/parent") }}
+      nav={false}
+      back={{ label: "Översikt", onClick: () => navigate("/parent") }}
       title="Inställningar"
     >
-      {isChild ? (
-        <Group title="Hälsa och aktivitet">
-          <Row
-            icon={<Heart className="h-5 w-5" />}
-            title={healthAppName()}
-            description={isHealthKitAvailable ? "Hämta steg och distans" : "Endast i GameRun-appen på telefonen"}
-            action={
-              <Switch
-                aria-label={healthAppName()}
-                checked={healthKitEnabled}
-                onCheckedChange={(enabled) => void handleHealthKitToggle(enabled)}
-                disabled={!isHealthKitAvailable}
-              />
-            }
-          />
-          <WatchRow profileId={profile?.id} />
-          <Row
-            icon={<Target className="h-5 w-5" />}
-            title="Dagligt stegmål"
-            description={goalLoading ? "Laddar…" : goalError ? "Kunde inte hämta stegmålet" : `${dailyStepGoal.toLocaleString("sv-SE")} steg`}
-            {...(!goalLoading && !goalError ? { onClick: () => setGoalModalOpen(true) } : {})}
-          />
-          <Row icon={<Clock className="h-5 w-5" />} title="Skärmtid från rörelse" description={`${describeSteps(formula)} · ${describeKm(formula)} · längre pass ger mer per steg`} />
-        </Group>
-      ) : (
-        <Group title="Konto">
-          <Row icon={<User className="h-5 w-5" />} title="Namn" description={profile?.display_name ?? ""} />
-        </Group>
-      )}
+      <ProfileHeader
+        size="md"
+        name={name}
+        line={user?.email ? `Förälder · ${user.email}` : "Förälder"}
+      />
 
-      {isChild && <NotificationSettings profileId={profile?.id} />}
+      <AccountGroup />
 
-      <Group title="Support">
-        <Row icon={<Shield className="h-5 w-5" />} title="Integritet" onClick={() => navigate("/privacy-policy")} />
-        <Row icon={<HelpCircle className="h-5 w-5" />} title="Hjälp och support" onClick={() => navigate("/help-support")} />
-        <Row icon={<Sparkles className="h-5 w-5" />} title="Visa introduktionen igen" onClick={() => navigate("/onboarding?igen=1")} />
+      <Group title="Barn" note="Regler och ett barns konto ändrar du på barnets sida.">
+        {children === null ? (
+          <li className="px-4 py-4 text-sm text-muted-foreground">Hämtar barnen…</li>
+        ) : (
+          children.map((child) => (
+            <li key={child.id}>
+              <button
+                type="button"
+                onClick={() => navigate(`/parent?barn=${child.id}`)}
+                className="flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/50"
+              >
+                <Initial name={child.name} />
+                <span className="min-w-0 flex-1 truncate font-semibold">{child.name}</span>
+                <ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+              </button>
+            </li>
+          ))
+        )}
+        <Row
+          icon={<Plus className="h-5 w-5" />}
+          title="Lägg till barn"
+          onClick={() => navigate("/parent/add-child")}
+        />
       </Group>
 
-      <button
-        type="button"
-        onClick={() => void handleSignOut()}
-        className="flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl border border-border bg-card font-semibold text-destructive transition-colors hover:bg-destructive/10"
-      >
-        <LogOut className="h-5 w-5" aria-hidden="true" />
-        Logga ut
-      </button>
-      <div className="flex flex-col items-center gap-2 text-sm text-muted-foreground">
-        <GameRunLogo label={null} className="h-11 w-11" />
-        <p>GameRun v1.0.0</p>
-      </div>
+      <HelpGroup />
 
-      {isChild && (
-        <ActivityGoalModal
-          open={goalModalOpen}
-          onOpenChange={setGoalModalOpen}
-          currentGoal={dailyStepGoal}
-          onSave={updateGoal}
-        />
-      )}
+      <SignOutButton confirm={false} />
+      <DeleteAccount
+        target={{ kind: "parent" }}
+        onDeleted={async () => {
+          toast.success("Ditt konto är raderat");
+          await signOut();
+          navigate("/");
+        }}
+      />
+      <AppFooter />
     </AppScreen>
   );
+}
+
+/** The parent's linked children by name, oldest link first; null while loading. */
+function useLinkedChildren(parentId: string | undefined) {
+  const [children, setChildren] = useState<{ id: string; name: string }[] | null>(null);
+  useEffect(() => {
+    if (!parentId) return;
+    let cancelled = false;
+    void (async () => {
+      const { data: links } = await supabase
+        .from("parent_child_links")
+        .select("child_id")
+        .eq("parent_id", parentId)
+        .order("created_at", { ascending: true });
+      const ids = (links ?? []).map((link) => link.child_id);
+      const { data: rows } = ids.length
+        ? await supabase.from("profiles").select("id, display_name").in("id", ids)
+        : { data: [] as { id: string; display_name: string }[] };
+      if (cancelled) return;
+      setChildren(
+        ids.flatMap((id) => {
+          const row = rows?.find((found) => found.id === id);
+          return row ? [{ id, name: row.display_name }] : [];
+        }),
+      );
+    })().catch(() => {
+      if (!cancelled) setChildren([]);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [parentId]);
+  return children;
 }

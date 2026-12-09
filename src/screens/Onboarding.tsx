@@ -109,7 +109,7 @@ export default function Onboarding({ replay = false }: { replay?: boolean }) {
 
   const complete = async (to = home) => {
     if (replay) {
-      navigate("/settings");
+      navigate(isParent ? "/settings" : "/profile");
       return;
     }
     if (!profile) return;

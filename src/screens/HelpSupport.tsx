@@ -20,7 +20,7 @@ export default function HelpSupport() {
   const [audience, setAudience] = useState<Audience>(isChild ? "barn" : "foralder");
 
   return (
-    <AppScreen nav={isChild} back={{ label: "Inställningar", onClick: () => navigate("/settings") }} title="Hjälp">
+    <AppScreen nav={isChild} back={{ label: isChild ? "Profil" : "Inställningar", onClick: () => navigate(isChild ? "/profile" : "/settings") }} title="Hjälp">
       <p className="-mt-4 text-muted-foreground">Svar på det man brukar undra över i GameRun.</p>
 
       <Tabs value={audience} onValueChange={(value) => setAudience(value as Audience)} className="space-y-7">

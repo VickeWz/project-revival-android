@@ -1,91 +1,141 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
+import { Footprints, Target, UserPlus, Users } from "lucide-react";
+import { toast } from "sonner";
 import { PairingCode } from "@/components/PairingCode";
-import { Button } from "@/components/ui/button";
-import { ChevronRight, Loader2, Settings, Target, Users } from "lucide-react";
 import { AppScreen } from "@/components/layout/AppScreen";
-import { useAuth } from "@/hooks/useAuth";
+import { AccountGroup } from "@/components/settings/AccountGroup";
+import { ActivityGoalModal } from "@/components/settings/ActivityGoalModal";
+import { DeleteAccount } from "@/components/settings/DeleteAccount";
+import { NotificationSettings } from "@/components/settings/NotificationSettings";
+import {
+  AppFooter,
+  HealthRow,
+  HelpGroup,
+  ProfileHeader,
+  SignOutButton,
+} from "@/components/settings/SettingsCommon";
+import { Group, Row } from "@/components/settings/SettingsList";
+import { WatchRow } from "@/components/settings/WatchSettings";
 import { useActivityGoal } from "@/hooks/useActivityGoal";
+import { useAuth } from "@/hooks/useAuth";
+import { useMovementFormula } from "@/hooks/useMovementFormula";
 import { useParentLink } from "@/hooks/useParentLink";
+import { MOVEMENT_LEVEL_NAMES, exampleWalkMinutes, movementLevel } from "@/lib/movement-formula";
 import { useNavigate } from "@/lib/router-compat";
 
-/** Who you are and your settings. Asking a parent for time now lives next to the balance on Hem. */
+/**
+ * The child's Profil and Inställningar on one page: how they earn, their steps, their parents,
+ * notifications, the account and help. /settings shows the same page for a child.
+ */
 const Profile = () => {
-  const { profile } = useAuth();
+  const { profile, signOut } = useAuth();
   const navigate = useNavigate();
-  const { dailyStepGoal } = useActivityGoal();
-  const { parents, loading } = useParentLink();
-  const name = profile?.display_name || "Användare";
+  const { parents, loading: parentsLoading } = useParentLink();
+  const { dailyStepGoal, updateGoal, loading: goalLoading, error: goalError } = useActivityGoal();
+  const { settings, formula, loading: formulaLoading } = useMovementFormula();
   const [pairingOpen, setPairingOpen] = useState(false);
+  const [goalOpen, setGoalOpen] = useState(false);
+  const name = profile?.display_name || "Användare";
+  const parentNames = parents.map((parent) => parent.name);
+  const level = movementLevel(settings);
+  const chosenBy = parentNames[0] ?? "din förälder";
+  const levelText =
+    level === "normal"
+      ? "Nivå Normal, efter din ålder."
+      : level === "custom"
+        ? `Egna siffror, valda av ${chosenBy}.`
+        : `Nivå ${MOVEMENT_LEVEL_NAMES[level]}, vald av ${chosenBy}.`;
 
   return (
     <AppScreen title="Profil">
-      <section className="flex items-center gap-4">
-        <div
-          aria-hidden="true"
-          className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-primary font-display text-2xl font-bold text-primary-foreground"
-        >
-          {name.charAt(0).toUpperCase()}
-        </div>
-        <div className="min-w-0">
-          <p className="truncate font-display text-xl font-bold">{name}</p>
-          <p className="text-sm text-muted-foreground">Barnkonto</p>
-        </div>
+      <ProfileHeader
+        name={name}
+        line={
+          parentNames.length ? `Barnkonto · kopplad till ${parentNames.join(" och ")}` : "Barnkonto"
+        }
+      />
+
+      <section aria-labelledby="earn-heading" className="card-metal space-y-2.5 rounded-[22px] p-4">
+        <h2 id="earn-heading" className="text-[13px] font-semibold text-muted-foreground">
+          Så tjänar du skärmtid
+        </h2>
+        <p className="flex items-center gap-2 text-base">
+          <Footprints className="h-[18px] w-[18px] shrink-0 text-primary" aria-hidden="true" />
+          <span>
+            30 min promenad ≈{" "}
+            <strong className="text-reward">
+              {formulaLoading ? "…" : `${exampleWalkMinutes(formula, 30)} min`}
+            </strong>
+          </span>
+        </p>
+        <p className="text-[13px] text-muted-foreground">
+          {levelText} Utmaningar och uppgifter ger mer.
+        </p>
       </section>
 
-      <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
-        <li>
-          <Row icon={<Target className="h-5 w-5 text-primary" />} label="Dagligt stegmål" onClick={() => navigate("/settings")}>
-            <span className="font-semibold tabular-nums">{dailyStepGoal.toLocaleString("sv-SE")}</span>
-          </Row>
-        </li>
-        <li>
-          <Row icon={<Users className="h-5 w-5 text-primary" />} label={parents.length > 1 ? "Föräldrar" : "Förälder"}>
-            {loading ? (
-              <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" aria-label="Laddar" />
-            ) : (
-              <span className="truncate text-muted-foreground">
-                {parents.length ? parents.map((p) => p.name).join(", ") : "Inte kopplad"}
-              </span>
-            )}
-          </Row>
-        </li>
-        {!loading && (
-          <li>
-            {/* Shown also when a parent is linked: a child can be linked to more than one parent. */}
-            <Button variant="ghost" className="h-14 w-full justify-start rounded-none px-4" onClick={() => setPairingOpen(true)}>
-              <Users className="h-5 w-5 text-primary" />
-              <span className="flex-1 text-left">{parents.length ? "Koppla en förälder till" : "Koppla förälder"}</span>
-              <ChevronRight className="h-4 w-4 text-muted-foreground" />
-            </Button>
-          </li>
+      <Group title="Mina steg">
+        <HealthRow />
+        <WatchRow profileId={profile?.id} />
+        <Row
+          icon={<Target className="h-5 w-5" />}
+          title="Dagligt stegmål"
+          description={
+            goalLoading
+              ? "Laddar…"
+              : goalError
+                ? "Kunde inte hämta stegmålet"
+                : `${dailyStepGoal.toLocaleString("sv-SE")} steg`
+          }
+          {...(!goalLoading && !goalError ? { onClick: () => setGoalOpen(true) } : {})}
+        />
+      </Group>
+
+      <Group title={parents.length > 1 ? "Föräldrar" : "Förälder"}>
+        {parents.map((parent) => (
+          <Row
+            key={parent.id}
+            icon={<Users className="h-5 w-5" />}
+            title={parent.name}
+            description="Ser din skärmtid och dina regler"
+          />
+        ))}
+        {!parentsLoading && (
+          // Shown also when a parent is linked: a child can be linked to more than one parent.
+          <Row
+            icon={<UserPlus className="h-5 w-5" />}
+            title={parents.length ? "Koppla en förälder till" : "Koppla förälder"}
+            {...(parents.length ? {} : { description: "Visa en kod som din förälder skriver in" })}
+            onClick={() => setPairingOpen(true)}
+          />
         )}
-        <li>
-          <Row icon={<Settings className="h-5 w-5 text-primary" />} label="Inställningar" onClick={() => navigate("/settings")} />
-        </li>
-      </ul>
+      </Group>
+
+      <NotificationSettings profileId={profile?.id} />
+      <AccountGroup />
+      <HelpGroup />
+
+      <SignOutButton confirm />
+      {!parentsLoading && (
+        <DeleteAccount
+          target={{ kind: "child", parentName: parentNames[0] ?? null }}
+          onDeleted={async () => {
+            toast.success("Ditt konto är raderat");
+            await signOut();
+            navigate("/");
+          }}
+        />
+      )}
+      <AppFooter />
 
       <PairingCode open={pairingOpen} onOpenChange={setPairingOpen} />
+      <ActivityGoalModal
+        open={goalOpen}
+        onOpenChange={setGoalOpen}
+        currentGoal={dailyStepGoal}
+        onSave={updateGoal}
+      />
     </AppScreen>
   );
 };
-
-function Row({ icon, label, children, onClick }: { icon: ReactNode; label: string; children?: ReactNode; onClick?: () => void }) {
-  const content = (
-    <>
-      {icon}
-      <span className="flex-1 font-medium">{label}</span>
-      {children}
-      {onClick && <ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden="true" />}
-    </>
-  );
-  const className = "flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left";
-  return onClick ? (
-    <button type="button" onClick={onClick} className={`${className} transition-colors hover:bg-muted/50`}>
-      {content}
-    </button>
-  ) : (
-    <div className={className}>{content}</div>
-  );
-}
 
 export default Profile;

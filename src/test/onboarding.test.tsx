@@ -93,12 +93,12 @@ describe("the child's introduction", () => {
     await heading("Välkommen till GameRun!");
   });
 
-  it("can be seen again from Inställningar without touching the profile", async () => {
+  it("can be seen again from Profil without touching the profile", async () => {
     mocks.profile = { id: "child-1", role: "child", onboarding_complete: true };
     render(<Onboarding replay />);
     await heading("Välkommen till GameRun!");
     fireEvent.click(screen.getByRole("button", { name: "Stäng" }));
-    expect(mocks.navigate).toHaveBeenCalledWith("/settings");
+    expect(mocks.navigate).toHaveBeenCalledWith("/profile");
     expect(mocks.update).not.toHaveBeenCalled();
   });
 });

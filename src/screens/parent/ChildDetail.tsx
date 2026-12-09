@@ -42,6 +42,8 @@ import {
 } from "@/lib/daily-screen-time";
 import { loadChildDevice, type ChildDevice } from "@/lib/device-binding";
 import { LEVELS, SUBJECTS, type Level, type Subject } from "@/lib/tasks/questions";
+import { DeleteAccount } from "@/components/settings/DeleteAccount";
+import { genitive } from "@/lib/account";
 import { ChildAgeRow } from "@/components/parent/ChildAgeRow";
 import { TaskBoostCard } from "@/components/parent/TaskBoostCard";
 import { ChildDeviceRow } from "@/components/parent/ChildDeviceRow";
@@ -55,13 +57,19 @@ interface ChildDetailProps {
   onBack: () => void;
   onGive: () => void;
   onRemove: () => void;
+  /** After the parent deleted the child's account. */
+  onDeleted: () => void;
 }
 
-// "Elias" → "Elias iPhone", "Test Kid" → "Test Kids iPhone".
-const genitive = (name: string) => (/[sxz]$/i.test(name) ? name : `${name}s`);
-
 /** One child for the parent: balance and giving time, today, the last seven days and the rules. */
-export function ChildDetail({ child, refreshKey, onBack, onGive, onRemove }: ChildDetailProps) {
+export function ChildDetail({
+  child,
+  refreshKey,
+  onBack,
+  onGive,
+  onRemove,
+  onDeleted,
+}: ChildDetailProps) {
   const {
     dailyStepGoal,
     updateGoal,
@@ -485,6 +493,10 @@ export function ChildDetail({ child, refreshKey, onBack, onGive, onRemove }: Chi
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>
+          <DeleteAccount
+            target={{ kind: "linkedChild", childId: child.id, childName: child.name }}
+            onDeleted={onDeleted}
+          />
         </div>
       )}
 

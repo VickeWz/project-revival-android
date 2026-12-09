@@ -93,7 +93,7 @@ export default function PrivacyPolicy() {
   const isChild = profile?.role === "child";
 
   return (
-    <AppScreen nav={isChild} back={{ label: "Inställningar", onClick: () => navigate("/settings") }} title="Integritet">
+    <AppScreen nav={isChild} back={{ label: isChild ? "Profil" : "Inställningar", onClick: () => navigate(isChild ? "/profile" : "/settings") }} title="Integritet">
       <p className="-mt-4 text-muted-foreground">Så här hanterar GameRun dina uppgifter.</p>
 
       <section aria-labelledby="privacy-summary" className="space-y-2.5">
