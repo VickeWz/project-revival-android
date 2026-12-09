@@ -38,7 +38,7 @@ export const PARENT_HELP: HelpGroup[] = [
     questions: [
       {
         question: "Hur tjänar barnet skärmtid?",
-        answer: "På tre sätt: rörelse (pass och dagens steg), uppgifter i matte, svenska och engelska (1 minut per rätt svar), och utmaningar som 5 km på en vecka. Du kan också ge grundtid varje dag och extra tid när du vill.",
+        answer: "På tre sätt: rörelse (pass och dagens steg), uppgifter i matte, svenska och engelska (1 minut per rätt svar), och utmaningar som 5 km på en vecka. Du kan också ge extra tid när du vill.",
       },
       {
         question: "Hur räknas steg och pass?",
@@ -50,11 +50,11 @@ export const PARENT_HELP: HelpGroup[] = [
       },
       {
         question: "Hur sätter jag ett tak för skärmtiden?",
-        answer: "Välj Max per dag (1–4 timmar) under Skärmtid varje dag på barnets sida. Tid över taket ges inte, förutom extra tid som du själv ger. Där väljer du också grundtid, som barnet får när dagen börjar.",
+        answer: "Välj Max intjänad tid per dag (1–4 timmar) under Regler på barnets sida. Det är hur mycket barnet som mest kan tjäna på en dag. Tid över taket ges inte, förutom extra tid som du själv ger.",
       },
       {
         question: "Hur länge gäller minuterna?",
-        answer: "Varje minut gäller i 48 timmar, och grundtid som inte används försvinner vid midnatt. Barnet kan alltså inte spara ihop mycket tid och använda allt på en gång.",
+        answer: "Varje minut gäller i 48 timmar. Barnet kan alltså inte spara ihop mycket tid och använda allt på en gång.",
       },
       {
         question: "Kan jag bestämma nivån på uppgifterna?",
@@ -138,7 +138,7 @@ export const CHILD_HELP: HelpGroup[] = [
       },
       {
         question: "Hur länge gäller mina minuter?",
-        answer: "I 48 timmar. Grundtiden från din förälder gäller bara samma dag.",
+        answer: "I 48 timmar.",
       },
       {
         question: "Hur ber jag om mer tid?",

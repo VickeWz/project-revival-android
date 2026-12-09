@@ -65,7 +65,7 @@ vi.mock("@/hooks/useMovementFormula", async () => {
 });
 vi.mock("@/lib/daily-screen-time", async (original) => ({
   ...(await original<typeof import("@/lib/daily-screen-time")>()),
-  loadScreenTimeSettings: async () => ({ base: 30, max: 120, boosted: [], taskLevel: null }),
+  loadScreenTimeSettings: async () => ({ max: 120, boosted: [], taskLevel: null }),
 }));
 vi.mock("@/lib/device-binding", async (original) => ({
   ...(await original<typeof import("@/lib/device-binding")>()),
@@ -140,7 +140,8 @@ it("shows the rules with whether each applies on the child's iPhone", async () =
       "Inte på iPhone än",
     ),
   );
-  expect(screen.getByRole("button", { name: /Grundtid/ })).toHaveTextContent("Gäller");
+  expect(screen.queryByRole("button", { name: /Grundtid/ })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /Max intjänad tid per dag/ })).toHaveTextContent("2 timmar");
   expect(screen.getByRole("button", { name: /Appgränser/ })).toHaveTextContent("2 gränser");
   expect(screen.getByRole("button", { name: /Alltid och aldrig öppna/ })).toHaveTextContent(
     "Inte på iPhone än",

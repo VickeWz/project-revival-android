@@ -24,7 +24,7 @@ import { AppScreen } from "@/components/layout/AppScreen";
 import { Initial } from "@/components/Initial";
 import { UnlockStatus } from "@/components/parent/UnlockStatus";
 import { DeviceChangeCode } from "@/components/parent/DeviceChangeCode";
-import { DailyScreenTimeCard } from "@/components/parent/DailyScreenTimeCard";
+import { MaxEarnedTimeCard } from "@/components/parent/MaxEarnedTimeCard";
 import { MovementLevelCard } from "@/components/parent/MovementLevelCard";
 import {
   Drawer,
@@ -36,7 +36,7 @@ import {
 import { useMovementFormula } from "@/hooks/useMovementFormula";
 import { MOVEMENT_LEVEL_NAMES, movementLevel } from "@/lib/movement-formula";
 import {
-  formatDailyLevel,
+  formatHours,
   loadScreenTimeSettings,
   type ScreenTimeSettings,
 } from "@/lib/daily-screen-time";
@@ -352,21 +352,7 @@ export function ChildDetail({
 
           <RuleGroup title="Skärmtid">
             <RuleRow
-              title="Grundtid"
-              value={
-                screen === undefined
-                  ? "Laddar…"
-                  : screen === null
-                    ? "Inte aktiverad"
-                    : screen.base === 0
-                      ? "Ingen grundtid"
-                      : `${formatDailyLevel(screen.base)} varje morgon`
-              }
-              status="on"
-              onClick={() => setSheet("daily")}
-            />
-            <RuleRow
-              title="Max per dag"
+              title="Max intjänad tid per dag"
               value={
                 screen === undefined
                   ? "Laddar…"
@@ -374,7 +360,7 @@ export function ChildDetail({
                     ? "Inte aktiverad"
                     : screen.max === null
                       ? "Ingen gräns"
-                      : `${formatDailyLevel(screen.max)}, allt räknat`
+                      : formatHours(screen.max)
               }
               status="on"
               onClick={() => setSheet("daily")}
@@ -510,7 +496,7 @@ export function ChildDetail({
           <DrawerHeader className="sr-only">
             <DrawerTitle>
               {sheet === "daily"
-                ? "Skärmtid varje dag"
+                ? "Max intjänad tid per dag"
                 : sheet === "movement"
                   ? "Rörelse"
                   : "Uppgifter"}
@@ -518,7 +504,7 @@ export function ChildDetail({
             <DrawerDescription>Inställningar för {child.name}</DrawerDescription>
           </DrawerHeader>
           <div className="overflow-y-auto px-5 pb-8 pt-2">
-            {sheet === "daily" && <DailyScreenTimeCard childId={child.id} childName={child.name} />}
+            {sheet === "daily" && <MaxEarnedTimeCard childId={child.id} childName={child.name} />}
             {sheet === "movement" && (
               <MovementLevelCard childId={child.id} childName={child.name} />
             )}

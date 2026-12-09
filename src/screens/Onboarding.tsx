@@ -78,7 +78,7 @@ const parentSteps = (): Step[] => [
     icon: <SlidersHorizontal className="h-8 w-8" />,
     title: "Du sätter reglerna",
     description:
-      "Välj grundtid per dag, skärmfri tid och vilka appar som alltid ska vara öppna. Du kan också ändra hur många steg en minut kostar.",
+      "Välj hur mycket barnet som mest kan tjäna per dag, skärmfri tid och vilka appar som alltid ska vara öppna. Du kan också ändra hur många steg en minut kostar.",
     color: "gradient-reward",
   },
   {

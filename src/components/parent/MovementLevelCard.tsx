@@ -141,7 +141,7 @@ export function MovementLevelCard({ childId, childName }: { childId: string; chi
         {formula.age === null
           ? "Normal följer åldern när den är angiven."
           : `Normal följer ${owner} ålder, ${formula.age} år, och följer med när ${childName} blir äldre.`}{" "}
-        {describeDailyCap(formula)}. Max per dag gäller alltid.
+        {describeDailyCap(formula)}. Max intjänad tid per dag gäller alltid.
       </p>
       <button
         type="button"

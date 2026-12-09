@@ -144,7 +144,7 @@ export function MovementFormulaCard({ childId, childName }: { childId: string; c
       {error || loadError ? (
         <p role="alert" className="text-sm text-destructive">{error || "Kunde inte hämta inställningarna."}</p>
       ) : (
-        <p className="text-xs text-muted-foreground">Max per dag ovan gäller fortfarande för all skärmtid.</p>
+        <p className="text-xs text-muted-foreground">Max intjänad tid per dag gäller fortfarande.</p>
       )}
     </section>
   );

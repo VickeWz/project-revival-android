@@ -4,17 +4,16 @@ import { isSubject, type Level, type Subject } from "@/lib/tasks/questions";
 
 /**
  * The parent's screen-time rules for a child, kept by the database:
- * - Daily base screen time ("grundtid"): 0, 1, 2 or 3 hours, added once per Swedish day; what is left
- *   unused of the previous day's base time is removed.
- * - Max per day: 1–4 hours or none. Steps, tasks and base time count towards it; what goes over is not
- *   given. Time a parent gives (extra time, approved requests) always goes through.
+ * - Max intjänad tid per dag: 1–4 hours or none. Everything the child earns (steps, passes, tasks,
+ *   challenges) counts towards it; what goes over is not given. Time a parent gives (extra time,
+ *   approved requests) always goes through.
+ * - There is no daily base time ("grundtid") any more: Lovable prompt 17 sets it to 0 for every child
+ *   and refuses it. Base time already given before that still expires at midnight.
  * - Every minute in the balance lasts 48 hours; the minutes that expire first are used first.
  * - Boosted subjects: those tasks give 2 minutes per right answer.
- * claim_daily_screen_time applies the day's base time and the 48-hour expiry and reports the day's
- * totals; the child's app and the parent's overview call it at most once a minute.
+ * claim_daily_screen_time applies the 48-hour expiry (and, before prompt 17, the day's base time) and
+ * reports the day's totals; the child's app and the parent's overview call it at most once a minute.
  */
-export const DAILY_LEVELS = [0, 60, 120, 180] as const;
-export type DailyLevel = (typeof DAILY_LEVELS)[number];
 
 /** Max per day; null = no limit. */
 export const MAX_LEVELS = [null, 60, 120, 180, 240] as const;
@@ -23,21 +22,17 @@ export type MaxLevel = (typeof MAX_LEVELS)[number];
 /** How long minutes in the balance last. */
 export const MINUTES_LAST_HOURS = 48;
 
-export const isDailyLevel = (minutes: unknown): minutes is DailyLevel =>
-  typeof minutes === "number" && (DAILY_LEVELS as readonly number[]).includes(minutes);
-
 const isMaxLevel = (minutes: unknown): minutes is MaxLevel =>
   minutes === null || (typeof minutes === "number" && (MAX_LEVELS as readonly (number | null)[]).includes(minutes));
 
-/** "Ingen grundtid", "1 timme", "2 timmar". */
-export function formatDailyLevel(minutes: number): string {
-  if (minutes <= 0) return "Ingen grundtid";
-  const hours = minutes / 60;
+/** "1 timme", "2 timmar". */
+export function formatHours(minutes: number): string {
+  const hours = Math.round(minutes / 60);
   return hours === 1 ? "1 timme" : `${hours} timmar`;
 }
 
 /** "Ingen gräns", "1 timme", "4 timmar". */
-export const formatMaxLevel = (minutes: MaxLevel) => (minutes === null ? "Ingen gräns" : formatDailyLevel(minutes));
+export const formatMaxLevel = (minutes: MaxLevel) => (minutes === null ? "Ingen gräns" : formatHours(minutes));
 
 /** Today's date in Sweden ("2026-11-27"), the day the database gives base time for. */
 export function stockholmDay(date = new Date()): string {
@@ -115,16 +110,6 @@ export function formatExpiry(ms: number, now = Date.now()): string {
 export const dailyMaxReached = (claim: Pick<DailyClaim, "maxDailyMinutes" | "receivedToday"> | null) =>
   !!claim && claim.maxDailyMinutes !== null && claim.receivedToday >= claim.maxDailyMinutes;
 
-const setSchema = z.object({ minutes: z.number().int(), today_change: z.number().int(), balance: z.number().int() });
-
-/** Saves a parent's choice. If today's base time was already given, the difference applies right away. */
-export async function setDailyScreenTime(childId: string, minutes: DailyLevel) {
-  const { data, error } = await untypedRpc("set_daily_screen_time", { p_child_id: childId, p_minutes: minutes });
-  if (error) throw error;
-  const saved = setSchema.parse(data);
-  return { minutes: saved.minutes, todayChange: saved.today_change, balance: saved.balance };
-}
-
 /** Saves the parent's max per day (null = no limit). It applies to minutes received from now on. */
 export async function setMaxDailyScreenTime(childId: string, minutes: MaxLevel): Promise<void> {
   const { error } = await untypedRpc("set_max_daily_screen_time", { p_child_id: childId, p_minutes: minutes });
@@ -138,7 +123,6 @@ export async function setTaskBoosts(childId: string, subjects: Subject[]): Promi
 }
 
 export interface ScreenTimeSettings {
-  base: DailyLevel;
   max: MaxLevel;
   boosted: Subject[];
   /** The task level a parent locked for the child; null lets the child choose. */
@@ -154,26 +138,20 @@ export async function setTaskLevel(childId: string, level: Level | null): Promis
   if (error) throw error;
 }
 
-/** The parent's choices for a child; defaults (0 h, no limit, no boosts) when none have been made. */
+/** The parent's choices for a child; defaults (no limit, no boosts) when none have been made. */
 export async function loadScreenTimeSettings(childId: string): Promise<ScreenTimeSettings> {
   // "*" also reads max_daily_minutes and boosted_subjects once the database has them.
   const { data, error } = await untypedFrom("daily_screen_time_settings").select("*").eq("child_id", childId).maybeSingle();
   if (error) throw error;
-  const row = (data ?? {}) as { minutes?: unknown; max_daily_minutes?: unknown; boosted_subjects?: unknown; task_level?: unknown };
+  const row = (data ?? {}) as { max_daily_minutes?: unknown; boosted_subjects?: unknown; task_level?: unknown };
   const boosted = Array.isArray(row.boosted_subjects)
     ? row.boosted_subjects.filter(isSubject)
     : [];
   return {
-    base: isDailyLevel(row.minutes) ? row.minutes : 0,
     max: isMaxLevel(row.max_daily_minutes ?? null) ? (row.max_daily_minutes ?? null) as MaxLevel : null,
     boosted,
     taskLevel: asTaskLevel(row.task_level),
   };
-}
-
-/** The parent's base time choice for a child; 0 when none has been made. */
-export async function loadDailyScreenTime(childId: string): Promise<DailyLevel> {
-  return (await loadScreenTimeSettings(childId)).base;
 }
 
 /** The database is missing a part of this (its migration has not been run). */

@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
 import {
-  DAILY_LEVELS,
+  MAX_LEVELS,
   createDailyClaimer,
   dailyMaxReached,
-  formatDailyLevel,
   formatExpiry,
-  isDailyLevel,
+  formatHours,
+  formatMaxLevel,
   missingInDatabase,
   stockholmDay,
   type DailyClaim,
@@ -17,13 +17,11 @@ const claimed = (grantedMinutes: number): DailyClaim => ({
   maxDailyMinutes: null, receivedToday: 60, nextExpiryAt: null, nextExpiryMinutes: 0, balance: 60,
 });
 
-describe("daily base screen time", () => {
-  it("offers exactly 0, 1, 2 and 3 hours", () => {
-    expect([...DAILY_LEVELS]).toEqual([0, 60, 120, 180]);
-    expect(isDailyLevel(120)).toBe(true);
-    expect(isDailyLevel(90)).toBe(false);
-    expect(isDailyLevel("60")).toBe(false);
-    expect(DAILY_LEVELS.map(formatDailyLevel)).toEqual(["Ingen grundtid", "1 timme", "2 timmar", "3 timmar"]);
+describe("daily screen time", () => {
+  it("offers no limit or 1–4 hours as the max earned per day", () => {
+    expect([...MAX_LEVELS]).toEqual([null, 60, 120, 180, 240]);
+    expect(MAX_LEVELS.map(formatMaxLevel)).toEqual(["Ingen gräns", "1 timme", "2 timmar", "3 timmar", "4 timmar"]);
+    expect(formatHours(60)).toBe("1 timme");
   });
 
   it("uses the Swedish calendar day", () => {
