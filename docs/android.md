@@ -44,7 +44,7 @@ npm run android
 
 Tryck sedan ▶ igen i Android Studio.
 
-`npm run android` bygger appen, kopierar den till Android-projektet och ställer in det som behövs: lägsta Android-version 8 för Health Connect, och bara steg och distans som hälsobehörigheter. Appikonen och startskärmen med GameRuns logga skapas en gång med `npx @capacitor/assets generate` (se `docs/app-icon.md`).
+`npm run android` bygger appen, kopierar den till Android-projektet och ställer in det som behövs: app-id, lägsta Android-version 8 för Health Connect, och bara steg och distans som hälsobehörigheter. Appikonen och startskärmen med GameRuns logga skapas en gång med `npx @capacitor/assets generate` (se `docs/app-icon.md`).
 
 Lägg upp Android-projektet på GitHub när det fungerar, så att alla bygger samma sak:
 
@@ -110,6 +110,16 @@ På Android 16 är den en Live-uppdatering med tiden som är kvar i statusfälte
 | Vita fält upptill och nedtill i appen | Kör `npm run android` igen. Skriptet gör appens tema mörkt, så fälten blir mörka även när telefonen har ljust läge. |
 
 ---
+
+## App-id (paketnamn)
+
+Appens id är `com.gamerun`, samma paketnamn som GameRun har i Google Play Console. Det står som `appId` i `capacitor.config.ts`. `npx cap sync` byter inte id i ett Android-projekt som redan finns, så `npm run android` (`scripts/configure-android.mjs`) gör det. Skriptet sätter `applicationId` och `namespace` i `android/app/build.gradle` och `package_name` och `custom_url_scheme` i `strings.xml`. Det flyttar också `MainActivity` till mappen och paketet för det nya id:t, och tar bort gamla byggfiler när något ändras.
+
+Appen hette förut `com.axel.gamerun`. För Android är det en annan app, så tänk på det här när den nya versionen installeras:
+
+- **Avinstallera den gamla appen** på telefonen. Annars ligger båda kvar.
+- **Logga in igen och ge behörigheterna igen:** tillgänglighetstjänsten "GameRun skärmtidslås", Användningsåtkomst, Health Connect, notiser och plats. Behörigheterna hör till paketnamnet.
+- **Om barnet loggas ut med "kontot hör till en annan telefon"** trycker föräldern på **Flytta** under barnets telefon. Androids enhets-id följer appens signeringsnyckel, så det kan bli nytt om nyckeln är en annan än förut.
 
 ## Inför Google Play
 
